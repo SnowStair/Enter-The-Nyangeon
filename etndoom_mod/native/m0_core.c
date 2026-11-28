@@ -23,12 +23,15 @@
 #include "d_event.h"
 #include "doomkeys.h"
 #include "m1_save.h"
+#include "m2_demo.h"
 extern int m1_audio_start(void);
 extern void m1_audio_update(void), m1_audio_pause(int), m1_audio_shutdown(void);
 extern void m1_observer_world_begin(void), m1_observer_world_commit(void);
 extern int m1_observer_ok(void);
 extern const char *m1_observer_error(void);
 extern void G_DoLoadLevel(void), G_DoReborn(int), G_DoNewGame(void);
+extern void G_DoPlayDemo(void);
+extern boolean timingdemo;
 extern gameaction_t gameaction;
 extern void M0_RunTic(ticcmd_t *cmds);
 extern void D_DoomMain(void);
@@ -55,7 +58,7 @@ int m0_is_active(void){return active;}
 int m1_is_paused(void){return host_paused;}
 const char *m1_control_status(void){return control_result;}
 const char *m0_config_dir(void){return config_dir;}
-void m0_fail(const char *s){snprintf(last_error,sizeof(last_error),"%s",s);active=0;if(guarded)longjmp(recovery,1);abort();}
+void m0_fail(const char *s){snprintf(last_error,sizeof(last_error),"%s",s);m2_demo_mark_error(s);active=0;if(guarded)longjmp(recovery,1);abort();}
 void m0_apply_config(void){
     crispy->hires=0;crispy->widescreen=0;crispy->uncapped=0;crispy->vsync=0;
     crispy->jump=requested_jump;crispy->freeaim=0;crispy->freelook=0;crispy->overunder=0;
@@ -67,7 +70,7 @@ void m0_apply_config(void){
 int m0_create(const char *iwad,const char *pwad,const char *savedir,int skill,int map,int jump){
     return m1_create(iwad,pwad,savedir,skill,0,map,jump);
 }
-int m1_create(const char *iwad,const char *pwad,const char *savedir,int skill,int episode,int map,int jump){
+static int create_internal(const char *iwad,const char *pwad,const char *savedir,int skill,int episode,int map,int jump,const char *demo,int demo_mode){
     int c=0;FILE *file;
     if(attempted){snprintf(last_error,sizeof(last_error),"RELOAD_REQUIRED: unload core DLL after destroy");return -1;}
     if(!iwad||!savedir||!*savedir||skill<1||skill>5||episode<0||episode>4||map<1||map>(episode?9:32)||jump<0||jump>2){snprintf(last_error,sizeof(last_error),"INVALID_CREATE_ARGUMENT");return -1;}
@@ -79,7 +82,8 @@ int m1_create(const char *iwad,const char *pwad,const char *savedir,int skill,in
     snprintf(skill_arg,sizeof(skill_arg),"%d",skill);snprintf(map_arg,sizeof(map_arg),"%d",map);
     args[c++]="etndoom-crispy";args[c++]="-iwad";args[c++]=m0_strdup(iwad);
     if(pwad&&*pwad){args[c++]="-file";args[c++]=m0_strdup(pwad);}
-    args[c++]="-warp";if(episode){snprintf(episode_arg,sizeof(episode_arg),"%d",episode);args[c++]=episode_arg;}args[c++]=map_arg;args[c++]="-skill";args[c++]=skill_arg;
+    if(demo){args[c++]=demo_mode==1?"-playdemo":"-timedemo";args[c++]=m0_strdup(demo);}
+    else {args[c++]="-warp";if(episode){snprintf(episode_arg,sizeof(episode_arg),"%d",episode);args[c++]=episode_arg;}args[c++]=map_arg;args[c++]="-skill";args[c++]=skill_arg;}
     args[c++]="-noautoload";args[c++]="-nosideload";
     args[c++]="-nomusicpacks";args[c++]="-nogui";args[c++]="-window";
     args[c++]="-savedir";args[c++]=config_dir;args[c]=NULL;myargc=c;myargv=args;
@@ -88,11 +92,25 @@ int m1_create(const char *iwad,const char *pwad,const char *savedir,int skill,in
     if(!m1_observer_ok())m0_fail(m1_observer_error());
     SDL_SetHint(SDL_HINT_VIDEODRIVER,"dummy");SDL_SetHint(SDL_HINT_RENDER_DRIVER,"software");
     D_DoomMain();
-    if((episode==0)!=(gamemode==commercial)||gameepisode!=(episode?episode:1)||gamemap!=map)m0_fail("RESOURCE_MAP_PROFILE_MISMATCH");
+    if(demo){if(gameaction!=ga_playdemo)m0_fail("DEMO_NOT_SCHEDULED");G_DoPlayDemo();m2_demo_started();}
+    else if((episode==0)!=(gamemode==commercial)||gameepisode!=(episode?episode:1)||gamemap!=map)m0_fail("RESOURCE_MAP_PROFILE_MISMATCH");
     if(m1_audio_start()<0)m0_fail("AUDIO_DEVICE_OPEN_FAILED");
     refresh_frame();active=1;guarded=0;last_error[0]=0;return 0;
 }
-int m0_step(int forward,int side,int turn,int buttons,int arti){
+int m1_create(const char *iwad,const char *pwad,const char *savedir,int skill,int episode,int map,int jump){
+    return create_internal(iwad,pwad,savedir,skill,episode,map,jump,NULL,0);
+}
+int m2_create_demo(const char *iwad,const char *demo,const char *savedir,int mode){
+    if(attempted){snprintf(last_error,sizeof(last_error),"RELOAD_REQUIRED");return -1;}
+    if(m2_demo_prepare(demo,mode)<0){snprintf(last_error,sizeof(last_error),"%s",m2_demo_error());return -1;}
+    return create_internal(iwad,NULL,savedir,3,0,1,0,demo,mode);
+}
+void m2_demo_finished(void){
+    m2_demo_mark_finished();demoplayback=false;timingdemo=false;
+    if(guarded)longjmp(recovery,2);
+    m0_fail("DEMO_END_OUTSIDE_STEP");
+}
+static int step_internal(int forward,int side,int turn,int buttons,int arti){
     ticcmd_t cmds[MAXPLAYERS];
     int completing_confirm=confirm_pending;
     if(!active){snprintf(last_error,sizeof(last_error),"NO_ACTIVE_SESSION");return -1;}
@@ -103,12 +121,29 @@ int m0_step(int forward,int side,int turn,int buttons,int arti){
     if(arti && !requested_jump){snprintf(last_error,sizeof(last_error),"JUMP_DISABLED");return -1;}
     memset(cmds,0,sizeof(cmds));cmds[0].forwardmove=forward;cmds[0].sidemove=side;cmds[0].angleturn=turn;cmds[0].buttons=buttons;cmds[0].arti=arti;
     if(confirm_pending){cmds[0].buttons|=BT_USE;confirm_pending=0;}
-    guarded=1;if(setjmp(recovery)){guarded=0;return -1;}
+    guarded=1;int recovery_code=setjmp(recovery);
+    if(recovery_code){guarded=0;return recovery_code==2?1:-1;}
     if(!m1_observer_ok())m0_fail(m1_observer_error());
     M_Ticker();M0_RunTic(cmds);gametic++;m1_audio_update();refresh_frame();
+    if(m2_demo_mode())m2_demo_tic();
     if(!m1_observer_ok())m0_fail(m1_observer_error());
     if(completing_confirm)snprintf(control_result,sizeof(control_result),"{\"ok\":true,\"accepted\":true,\"completed\":true,\"queued\":false,\"request_id\":\"%llu\",\"world_epoch\":\"%llu\",\"core_gametic\":%d,\"code\":\"OK\"}",(unsigned long long)confirm_request,(unsigned long long)m1_world_epoch(),gametic);
     guarded=0;return 0;
+}
+int m0_step(int forward,int side,int turn,int buttons,int arti){
+    if(m2_demo_mode()){snprintf(last_error,sizeof(last_error),"DEMO_OWNS_INPUT");return -1;}
+    return step_internal(forward,side,turn,buttons,arti);
+}
+int m2_demo_step(void){
+    if(!m2_demo_mode()){snprintf(last_error,sizeof(last_error),"NO_DEMO_SESSION");return -1;}
+    if(m2_demo_terminal())return m2_demo_terminal()==3?-1:0;
+    int result=step_internal(0,0,0,0,0);return result<0?-1:result==1?0:1;
+}
+int m2_demo_cancel(void){
+    if(!m2_demo_mode()){snprintf(last_error,sizeof(last_error),"NO_DEMO_SESSION");return -1;}
+    m2_demo_mark_cancelled();demoplayback=false;timingdemo=false;
+    if(active)m1_audio_pause(1);
+    return 0;
 }
 static int valid_map(int episode,int map){
     char name[16];if(gamemode==commercial){if(episode!=0&&episode!=1)return 0;snprintf(name,sizeof(name),"MAP%02d",map);}
@@ -122,6 +157,7 @@ const char *m1_control(const char *action,int a,int b,int c,uint64_t request_id)
     if(!active)code="NO_ACTIVE_SESSION";
     else if(!action||!request_id||request_id<=last_request)code="INVALID_REQUEST_ID";
     else if(strcmp(action,"pause")&&strcmp(action,"new_game")&&strcmp(action,"restart_level")&&strcmp(action,"reborn")&&strcmp(action,"save")&&strcmp(action,"load")&&strcmp(action,"confirm"))code="UNKNOWN_ACTION";
+    else if(m2_demo_mode() && strcmp(action,"pause"))code="DEMO_CONTROL_FORBIDDEN";
     else {
         last_request=request_id;last_error[0]=0;accepted=1;
         guarded=1;
@@ -165,6 +201,7 @@ int m0_frame(uint8_t *rgba,int capacity){
     memcpy(rgba,frame_cache,(size_t)needed);return needed;
 }
 void m0_destroy(void){
+    if(m2_demo_mode()){m2_demo_mark_cancelled();demoplayback=false;timingdemo=false;}
     active=0;guarded=1;
     if(!setjmp(recovery)){m1_audio_shutdown();M0_Shutdown();}
     guarded=0;m0_release_memory();

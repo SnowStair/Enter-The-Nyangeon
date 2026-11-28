@@ -74,12 +74,12 @@ func create_session(resource: String = "fixture", jump: bool = false, skill: int
 		return _error("resource", "自制夹具仅允许 MAP01")
 	if resource in ["doom", "dss"] and (episode < 1 or episode > 4 or map < 1 or map > 9):
 		return _error("resource", "Doom 起始关卡范围为 E1–E4 / M1–M9")
-	var save_dir := ProjectSettings.globalize_path("user://etndoom_m1/saves/" + resource + ("_jump" if jump else "_original"))
+	var save_dir := _save_directory(resource, jump)
 	DirAccess.make_dir_recursive_absolute(save_dir)
 	var pwad := PWAD if resource == "fixture" else (DSS if resource == "dss" else "")
 	var iwad := DOOM if resource in ["doom", "dss"] else IWAD
 	var core_episode := episode if resource in ["doom", "dss"] else 0
-	var result := _decode(native.call("open_core", core_path, iwad, pwad, save_dir, skill, core_episode, map, int(jump)))
+	var result := _decode(native.call(_open_method(), core_path, iwad, pwad, save_dir, skill, core_episode, map, int(jump)))
 	if not result.get("ok", false):
 		last_error = result
 		return result
@@ -87,6 +87,15 @@ func create_session(resource: String = "fixture", jump: bool = false, skill: int
 	if int(info.get("abi", -1)) != 2:
 		native.call("close_core")
 		return _error("abi", "核心 ABI 不匹配：预期 2，实际 %s" % info.get("abi", "缺失"))
+	return _begin_session(resource, jump)
+
+func _open_method() -> String:
+	return "open_core"
+
+func _save_directory(resource: String, jump: bool) -> String:
+	return ProjectSettings.globalize_path("user://etndoom_m1/saves/" + resource + ("_jump" if jump else "_original"))
+
+func _begin_session(resource: String, jump: bool, capture_snapshot: bool = true) -> Dictionary:
 	_session_counter += 1
 	_world_counter += 1
 	session_epoch = _session_counter
@@ -114,7 +123,14 @@ func create_session(resource: String = "fixture", jump: bool = false, skill: int
 	_resource_lengths.clear()
 	_pending_requests.clear()
 	_event("session_started", {"resource": resource, "jump": jump})
-	return {"ok": true, "session_epoch": session_epoch, "world_epoch": world_epoch, "snapshot": snapshot()}
+	var result := {"ok": true, "session_epoch": session_epoch, "world_epoch": world_epoch}
+	if capture_snapshot:
+		result["snapshot"] = snapshot()
+	else:
+		var state := _decode(native.call("status_json"))
+		_check_world(state)
+		result["status"] = _decorate(state)
+	return result
 
 func open(resource: String = "fixture", jump: bool = false) -> Dictionary:
 	return create_session(resource, jump)

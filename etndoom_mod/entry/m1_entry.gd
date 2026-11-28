@@ -15,6 +15,8 @@ var bgm_states: Array[Dictionary] = []
 var reenter: CanvasLayer
 
 func _ready() -> void:
+	if "--etndoom=m2" in OS.get_cmdline_user_args():
+		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	host_info = {"engine": Engine.get_version_info(), "architecture": Engine.get_architecture_name(), "debug": OS.is_debug_build(), "editor": Engine.is_editor_hint(), "user_dir": OS.get_user_data_dir(), "exe": OS.get_executable_path(), "mods": get_parent().list_mods()}
 	options = parse_arguments(OS.get_cmdline_user_args())

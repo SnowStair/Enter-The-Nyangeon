@@ -29,16 +29,23 @@ def run(command, log, cwd=None, timeout=240):
     return result.stdout + result.stderr
 
 
-def build(godot=GODOT, output=None, native_dir=None, build_id=None):
-    output = Path(output or SOURCE / "build/m1").resolve()
+def build(godot=GODOT, output=None, native_dir=None, build_id=None, stage="m1"):
+    if stage not in ("m1", "m2"):
+        raise ValueError("不支持的构建阶段")
+    mod_id = f"etndoom_{stage}"
+    source_files = [SOURCE / f"entry/{stage}_entry.gd", SOURCE / f"{stage}/mod.json", *sorted((SOURCE / stage).glob("*.gd"))]
+    if stage == "m2":
+        source_files.append(SOURCE / "m1/session.gd")
+    output = Path(output or SOURCE / f"build/{stage}").resolve()
     native_dir = Path(native_dir or SOURCE / "native/build/bin").resolve()
+    native_workspace = native_dir.parent.parent
     output.mkdir(parents=True, exist_ok=True)
     binaries = [native_dir / "etndoom_crispy_core.dll", native_dir / "SDL2.dll", native_dir / "SDL2_mixer.dll"]
     for path in binaries:
         if not path.is_file():
             raise FileNotFoundError(f"缺少已编译内核/依赖：{path}；请先运行 build_native.py")
     identity = hashlib.sha256()
-    for path in [SOURCE / "gdextension/bridge_m1.c", SOURCE / "gdextension/gdextension_interface.h", SOURCE / "entry/m1_entry.gd", SOURCE / "m1/mod.json", *sorted((SOURCE / "m1").glob("*.gd")), *binaries]:
+    for path in [SOURCE / "gdextension/bridge_m1.c", SOURCE / "gdextension/gdextension_interface.h", *source_files, *binaries]:
         identity.update(path.read_bytes())
     build_id = build_id or identity.hexdigest()[:20]
     if not build_id or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in build_id):
@@ -49,25 +56,26 @@ def build(godot=GODOT, output=None, native_dir=None, build_id=None):
     run(command, output / "bridge_build.log")
     native_manifest = {"schema": 1, "bridge_abi": 2, "core_abi": 2, "build_id": build_id,
                        "files": {path.name: sha256(path) for path in [bridge, *binaries]}}
-    manifest = json.loads((SOURCE / "m1/mod.json").read_text(encoding="utf-8"))
-    with tempfile.TemporaryDirectory(prefix="etndoom-m1-pack-") as directory:
+    manifest = json.loads((SOURCE / f"{stage}/mod.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(prefix=f"etndoom-{stage}-pack-") as directory:
         root = Path(directory)
         source = root / "source"
-        (source / "entry").mkdir(parents=True)
-        (source / "m1").mkdir()
-        shutil.copy2(SOURCE / "entry/m1_entry.gd", source / "entry/m1_entry.gd")
-        for path in sorted((SOURCE / "m1").glob("*.gd")):
-            shutil.copy2(path, source / "m1" / path.name)
+        for path in source_files:
+            if path.name == "mod.json":
+                continue
+            target = source / path.relative_to(SOURCE)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
         (source / "build_identity.json").write_text(json.dumps(native_manifest, indent=2), encoding="utf-8")
         (root / "project.godot").write_text("config_version=5\n", encoding="utf-8")
         shutil.copy2(REPO / "mod_sdk/pack_mod.gd", root / "pack_mod.gd")
-        pck = output / f"{MOD_ID}.pck"
+        pck = output / f"{mod_id}.pck"
         pack_command = [godot, "--headless", "--path", root, "--script", "res://pack_mod.gd", "--",
-                        "--mod-source=" + source.as_posix(), "--out=" + pck.as_posix(), "--mod-id=" + MOD_ID]
+                        "--mod-source=" + source.as_posix(), "--out=" + pck.as_posix(), "--mod-id=" + mod_id]
         text = run(pack_command, output / "pck_build.log")
         if "ERROR:" in text or not pck.is_file():
             raise RuntimeError("PCK 构建失败：" + str(output / "pck_build.log"))
-        archive = output / f"{MOD_ID}.zip"
+        archive = output / f"{mod_id}.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as pack:
             pack.writestr("mod.json", json.dumps(manifest, ensure_ascii=False, indent=2))
             pack.write(pck, pck.name)
@@ -77,22 +85,24 @@ def build(godot=GODOT, output=None, native_dir=None, build_id=None):
             for path in sorted((SOURCE / "native/licenses").glob("*")):
                 if path.is_file():
                     pack.write(path, "licenses/" + path.name)
-            for path, name in [(SOURCE / "native/dependencies/SDL2-2.32.10/LICENSE.txt", "SDL2-LICENSE.txt"),
-                               (SOURCE / "native/core_source/COPYING.md", "Crispy-COPYING.md"),
+            for path, name in [(native_workspace / "dependencies/SDL2-2.32.10/LICENSE.txt", "SDL2-LICENSE.txt"),
+                               (native_workspace / "core_source/COPYING.md", "Crispy-COPYING.md"),
                                (SOURCE / "vendor/SDL2_mixer-LICENSE.txt", "SDL2_mixer-LICENSE.txt")]:
+                if not path.is_file() and path.is_relative_to(native_workspace):
+                    path = SOURCE / "native" / path.relative_to(native_workspace)
                 if not path.is_file():
                     raise FileNotFoundError(f"缺少必需许可证：{path}")
                 pack.write(path, "licenses/" + name)
             # Godot 提供的接口头自身含 MIT 版权及许可；随包保留原文。
             pack.write(SOURCE / "gdextension/gdextension_interface.h", "licenses/godot_gdextension_interface.h")
-            pack.writestr("licenses/LOCAL_VALIDATION.txt", "本包仅用于本地 M1 验证。商业 WAD 不包含在内。正式组合分发授权和对应源码交付须按 ETNDOOM 许可审计完成。\n")
+            pack.writestr("licenses/LOCAL_VALIDATION.txt", f"本包仅用于本地 {stage.upper()} 验证。商业 WAD 不包含在内。正式组合分发授权和对应源码交付须按 ETNDOOM 许可审计完成。\n")
     compiler = subprocess.check_output([command[0], "--version"], text=True, encoding="utf-8", errors="replace")
     lock = {"schema": 1, "build_id": build_id, "native": native_manifest, "compiler": compiler.splitlines()[0],
             "bridge_command": [str(x) for x in command], "gdextension_header_sha256": sha256(SOURCE / "gdextension/gdextension_interface.h"),
             "godot": str(godot), "godot_sha256": sha256(godot), "pck_sha256": sha256(pck), "zip_sha256": sha256(archive),
-            "wad_included": False, "source_files": {str(p.relative_to(SOURCE)): sha256(p) for p in [SOURCE / "entry/m1_entry.gd", SOURCE / "m1/mod.json", *sorted((SOURCE / "m1").glob("*.gd")), SOURCE / "gdextension/bridge_m1.c"]}}
+            "wad_included": False, "source_files": {str(p.relative_to(SOURCE)): sha256(p) for p in [*source_files, SOURCE / "gdextension/bridge_m1.c"]}}
     (output / "build_lock.json").write_text(json.dumps(lock, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"M1 构建成功：{archive}，build_id={build_id}")
+    print(f"{stage.upper()} 构建成功：{archive}，build_id={build_id}")
     return archive
 
 

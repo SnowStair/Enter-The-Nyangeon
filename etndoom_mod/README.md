@@ -1,6 +1,6 @@
 # ETNDOOM Mod / 开发入口
 
-ETNDOOM 将 Crispy Doom 单人运行时接入 Enter The Nyangeon。当前开发入口为 **M1**，Mod ID 为 `etndoom_m1`，桥接与内核均使用 **ABI 2**，目标平台为 **Windows x64**。
+ETNDOOM 将 Crispy Doom 单人运行时接入 Enter The Nyangeon。M1 为完整单人内核入口 `etndoom_m1`；M2 首轮提供独立的表现数据/demo 探针入口 `etndoom_m2`。桥接与内核保持 **ABI 2**，M2 追加表现协议 1 和 demo 结果协议 1，目标平台为 **Windows x64**。
 
 M1 已实现新游戏、当前图重开、死亡重生、流程确认、暂停、8 个存档槽及 SDL_mixer/OPL 音频，已通过 fork 本体的迁移兼容检查。一般人工回归验证通过；M1 完整阶段验收另行记录，当前构建用于本地验证，不代表已完成正式组合分发。
 
@@ -80,6 +80,33 @@ M1 的 framebuffer 画面使用 `session.command(cmd, false)` 的轻量步进结
 `session.command(cmd)`、`session.step(count)` 默认仍返回完整 `snapshot`；显式 `session.snapshot()` 也保持原有数据格式。需要完整观察数据的消费者应自行控制读取频率，大地图的全量快照仍有明显成本。`step(count, false)` 只返回轻量状态，暂停时仍返回 `executed=0`。
 
 轻量接口是 ABI 2 的追加导出 `m1_status`，对应 GDExtension 的 `status_json` / `step_status_core`；原有导出语义不变。必须重新构建内核和 M1 包并配套安装，新桥接在创建会话前拒绝缺少该导出的旧内核。更新后使用新进程；存档绑定内核 DLL 内容哈希，不同内核构建的旧存档会被兼容性预检拒绝。
+
+## M2 Foundation / M2 首轮数据与 demo 探针
+
+M2 已接入有界批量表现帧与原生 demo 创建、步进、完成计时、首次死亡和终止结果。当前画面用于检查原生 framebuffer 和数据通道；俯视地图、实体镜像、屏幕方向操作及 ETN/DOOM 双 HUD 尚未实现。M1 原入口和完整快照语义保持。
+
+默认构建：
+
+```powershell
+py -3 etndoom_mod/build_native.py
+py -3 etndoom_mod/build_m2.py
+```
+
+产物为 `etndoom_mod/build/m2/etndoom_m2.zip`。为保留既有内核，可改用 `build_native.py --build-root etndoom_mod/build/m2_native`，并向 `build_m2.py` 传入 `--native-dir etndoom_mod/build/m2_native/build/bin`。原生源码始终来自固定 vendor；构建锁、包身份与许可证随现有流程保存。
+
+从 MOD 页安装并启用 M2 包，完整退出后启动，例如：
+
+```powershell
+& 'C:/Games/Enter The Nyangeon/Enter The Nyangeon.exe' -- --etndoom=m2 --m2-resource=doom --m2-demo='E:/Enter-The-Nyangeon-ETNDoom/etndoom_mod/demo/UltimateDoom/e1m1-029.lmp' --m2-mode=playdemo
+```
+
+将宿主和 LMP 路径改为实际文件。资源路径仍沿用前文 `m1/session.gd` 中的本地常量。`--m2-resource` 接受 `fixture/doom2/doom/dss`；demo 仅接受纯 `doom/doom2`，不叠加 PWAD。`--m2-mode` 为 `playdemo`（35 Hz 实时）或 `timedemo`（加速探针，每 tic 完整执行）；不指定 demo 时为 `live` 静止数据探针，可用 `--m2-episode`、`--m2-map`、`--m2-skill` 选图。`--m2-probe` 只准备接口，供本地测试脚本调用。
+
+当前 demo 格式明确限定为 version 109、单人 player 0、无 deathmatch/respawn/fast/nomonsters 的 13 字节头和四字节命令。原生入口预检长度与对齐结束标记，并再次核对内核实际读取的数据；不支持的文件显式拒绝。运行时由 `G_DoPlayDemo/G_ReadDemoTiccmd` 独占玩法命令，禁止现场输入、存读档和重开修补回放。Esc 暂停/继续，F10 返回 ETN，F9 再次进入；返回未结束的回放记为取消。
+
+回归判定使用原生完成边界的 `level_tics / 35` 向下取整秒数，正常 marker 结束且无死亡、目标图时间与工作簿一致才通过。首轮已验证 E1M1 29 秒与 MAP01 39 秒；完整 68 条、实时长稳态性能和完整 M2 人工验收仍待后续完成。独立参考程序的现有 M1 命令差分入口未改为 demo 参考模式。
+
+M2 使用独立 `user://etndoom_m2/` 缓存与存档目录，复用 M1 会话身份/事件 ack/控制服务，单进程仅允许一个活动内核。更新任一包后完整退出重启；不同构建的驻留桥接或内核混配会被拒绝。PCK/ZIP 不包含工作簿、LMP 或商业 WAD。
 
 ## Legacy / 历史阶段
 

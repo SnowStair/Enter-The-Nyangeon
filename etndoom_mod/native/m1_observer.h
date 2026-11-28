@@ -4,6 +4,7 @@
 #include "m0_core.h"
 /* JSON identities are decimal strings; callers copy every returned buffer. */
 M0_API uint64_t m1_world_epoch(void);
+int m1_world_valid(void);
 M0_API const char *m1_resources(void);
 M0_API int m1_resource_read(int kind, int index, int offset, uint8_t *out, int capacity);
 M0_API const char *m1_events(void);

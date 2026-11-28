@@ -87,6 +87,7 @@ void m1_observer_audio(int type,int channel,uint64_t instance,int resource,uint6
     e->instance=instance;e->channel=channel;e->kind=resource;e->x=a;e->y=b;e->z=c;
 }
 uint64_t m1_world_epoch(void){return world_epoch;}
+int m1_world_valid(void){return world_ready && !world_depth && gamestate==GS_LEVEL;}
 void m1_observer_reset_events(void){event_head=event_count=0;acked_event=next_event;}
 void m1_observer_world_begin(void){if(world_depth++==0){world_ready=0;memset(identities,0,sizeof(identities));next_entity=0;m1_observer_reset_events();}}
 void m1_observer_world_commit(void){if(world_depth<=0){fail("WORLD_COMMIT_WITHOUT_BEGIN");return;}if(--world_depth==0){world_epoch++;world_ready=1;record_event(0,NULL,0);}}

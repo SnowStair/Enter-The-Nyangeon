@@ -1,9 +1,9 @@
 {
   "id": "etndoom_m2",
-  "name": "ETNDOOM M2 数据与 demo 探针",
-  "version": "0.2.0",
+  "name": "ETNDOOM M2 俯视试玩",
+  "version": "0.2.1",
   "author": "ETNDOOM",
-  "description": "M2 首轮基础：批量表现帧、原生 demo 回放与结果；使用 --etndoom=m2 启动。",
+  "description": "M2 俯视地图、实体、屏幕方向输入与双 HUD；支持原生 demo 对照，使用 --etndoom=m2 启动。",
   "api_version": 1,
   "game_version": "v0.5.3.2",
   "entry": "res://mods/etndoom_m2/entry/m2_entry.gd"

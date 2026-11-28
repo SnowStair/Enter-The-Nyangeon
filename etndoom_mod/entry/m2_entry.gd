@@ -31,7 +31,7 @@ static func parse_arguments(args: PackedStringArray) -> Dictionary:
 	var seen: Dictionary = {}
 	for arg in args:
 		var key := arg.get_slice("=", 0)
-		if key not in ["--m2-probe", "--m2-resource", "--m2-demo", "--m2-mode", "--m2-skill", "--m2-episode", "--m2-map"]:
+		if key not in ["--m2-probe", "--m2-resource", "--m2-demo", "--m2-mode", "--m2-jump", "--m2-skill", "--m2-episode", "--m2-map"]:
 			continue
 		if seen.has(key):
 			result.error = "参数重复：" + key
@@ -46,7 +46,11 @@ static func parse_arguments(args: PackedStringArray) -> Dictionary:
 			continue
 		var value := arg.substr(key.length() + 1)
 		var field := key.trim_prefix("--m2-")
-		if field in ["skill", "episode", "map"]:
+		if field == "jump":
+			if value not in ["on", "off"]:
+				result.error = "--m2-jump 只接受 on/off"
+			result.jump = value == "on"
+		elif field in ["skill", "episode", "map"]:
 			if not value.is_valid_int():
 				result.error = "参数需要整数：" + key
 			else:
@@ -61,6 +65,8 @@ static func parse_arguments(args: PackedStringArray) -> Dictionary:
 		result.error = "playdemo/timedemo 需要 --m2-demo；live 不接受 demo"
 	if result.mode != "live" and result.resource not in ["doom", "doom2"]:
 		result.error = "demo 仅接受对应的纯 doom / doom2 IWAD"
+	if result.mode != "live" and result.jump:
+		result.error = "demo 不允许改变跳跃规则"
 	if result.skill < 1 or result.skill > 5 or result.episode < 1 or result.episode > 4 or result.map < 1 or result.map > 32:
 		result.error = "难度或起始地图超出范围"
 	return result
@@ -183,7 +189,7 @@ func start_session(resource: String = "fixture", _jump: bool = false) -> Diction
 		return {"ok": false, "error": "M2 入口尚未就绪"}
 	var result: Dictionary
 	if options.mode == "live":
-		result = bridge.create_session(resource, false, options.skill, options.episode, options.map)
+		result = bridge.create_session(resource, options.jump, options.skill, options.episode, options.map)
 	else:
 		result = bridge.create_demo(resource, options.demo, options.mode)
 	if not result.get("ok", false):
@@ -195,7 +201,7 @@ func start_session(resource: String = "fixture", _jump: bool = false) -> Diction
 	var script = load(PREFIX + "m2/screen.gd")
 	if script == null or not script.can_instantiate():
 		bridge.close()
-		_fail("screen_script", "M2 探针界面加载失败")
+		_fail("screen_script", "M2 俯视界面加载失败")
 		return failure
 	reenter.hide()
 	previous_mouse = Input.mouse_mode

@@ -1,6 +1,6 @@
 # ETNDOOM Mod / 开发入口
 
-ETNDOOM 将 Crispy Doom 单人运行时接入 Enter The Nyangeon。M1 为完整单人内核入口 `etndoom_m1`；M2 首轮提供独立的表现数据/demo 探针入口 `etndoom_m2`。桥接与内核保持 **ABI 2**，M2 追加表现协议 1 和 demo 结果协议 1，目标平台为 **Windows x64**。
+ETNDOOM 将 Crispy Doom 单人运行时接入 Enter The Nyangeon。M1 为完整单人内核入口 `etndoom_m1`；M2 提供独立的俯视试玩与 demo 对照入口 `etndoom_m2`。桥接与内核保持 **ABI 2**，M2 追加表现协议 1 和 demo 结果协议 1，目标平台为 **Windows x64**。
 
 M1 已实现新游戏、当前图重开、死亡重生、流程确认、暂停、8 个存档槽及 SDL_mixer/OPL 音频，已通过 fork 本体的迁移兼容检查。一般人工回归验证通过；M1 完整阶段验收另行记录，当前构建用于本地验证，不代表已完成正式组合分发。
 
@@ -81,9 +81,11 @@ M1 的 framebuffer 画面使用 `session.command(cmd, false)` 的轻量步进结
 
 轻量接口是 ABI 2 的追加导出 `m1_status`，对应 GDExtension 的 `status_json` / `step_status_core`；原有导出语义不变。必须重新构建内核和 M1 包并配套安装，新桥接在创建会话前拒绝缺少该导出的旧内核。更新后使用新进程；存档绑定内核 DLL 内容哈希，不同内核构建的旧存档会被兼容性预检拒绝。
 
-## M2 Foundation / M2 首轮数据与 demo 探针
+## M2 Preview / M2 俯视试玩与 demo 对照
 
-M2 已接入有界批量表现帧与原生 demo 创建、步进、完成计时、首次死亡和终止结果。当前画面用于检查原生 framebuffer 和数据通道；俯视地图、实体镜像、屏幕方向操作及 ETN/DOOM 双 HUD 尚未实现。M1 原入口和完整快照语义保持。
+M2 已接入有界批量表现帧、原生 demo，以及内核 BSP 地面/墙面、动态高度/灯光/纹理、原生 sprite 实体和 Momoi 纯视觉镜像。WASD 按屏幕方向移动，鼠标在玩家脚底高度平面决定朝向；碰撞、战斗、拾取、机关与流程仍由原生内核执行。
+
+画面同时保留 ETN 血量/额外血量/当前武器弹药和完整 DOOM 原生画面/HUD。ETN 控件采用本体样式的只读适配，血量以 100 为显示基准拆分，超出部分显示为额外血量；不写入本体 Stats 或触发本体死亡/拾取逻辑。原生画面保留护甲、钥匙及全弹药信息，也承接结算/结束流程。
 
 默认构建：
 
@@ -100,11 +102,21 @@ py -3 etndoom_mod/build_m2.py
 & 'C:/Games/Enter The Nyangeon/Enter The Nyangeon.exe' -- --etndoom=m2 --m2-resource=doom --m2-demo='E:/Enter-The-Nyangeon-ETNDoom/etndoom_mod/demo/UltimateDoom/e1m1-029.lmp' --m2-mode=playdemo
 ```
 
-将宿主和 LMP 路径改为实际文件。资源路径仍沿用前文 `m1/session.gd` 中的本地常量。`--m2-resource` 接受 `fixture/doom2/doom/dss`；demo 仅接受纯 `doom/doom2`，不叠加 PWAD。`--m2-mode` 为 `playdemo`（35 Hz 实时）或 `timedemo`（加速探针，每 tic 完整执行）；不指定 demo 时为 `live` 静止数据探针，可用 `--m2-episode`、`--m2-map`、`--m2-skill` 选图。`--m2-probe` 只准备接口，供本地测试脚本调用。
+将宿主和 LMP 路径改为实际文件。资源路径仍沿用前文 `m1/session.gd` 中的本地常量。`--m2-resource` 接受 `fixture/doom2/doom/dss`；demo 仅接受纯 `doom/doom2`，不叠加 PWAD。`--m2-mode` 为 `playdemo`（35 Hz 实时）或 `timedemo`（加速探针，每 tic 完整执行）；不指定 demo 时为可操作的 `live`，可用 `--m2-episode`、`--m2-map`、`--m2-skill` 选图，`--m2-jump=on` 开启原生跳跃（默认 off，demo 禁用）。`--m2-probe` 只准备接口，供本地测试脚本调用。
+
+例如试玩 Doom E1M2：
+
+```powershell
+& 'C:/Games/Enter The Nyangeon/Enter The Nyangeon.exe' -- --etndoom=m2 --m2-resource=doom --m2-episode=1 --m2-map=2
+```
+
+操作：WASD 屏幕方向移动，Shift 跑步，鼠标朝向，左键或 Ctrl 开火，E 使用，1–7 切武器；开启跳跃时 Space 跳跃。Tab 切换跟随/俯瞰，减号/等号按 10mu 调整跟随视野（640–1600mu）。Esc 暂停，Enter 重生/流程确认，F5 重开，F6/F7 保存/读取选定的 1–8 槽，F10 返回 ETN，F9 再入；工具栏可开始新游戏。失焦与 UI 接管会清输入，恢复焦点不会解除手动暂停。
+
+本轮是开发试玩：普通 ceiling 隐藏、前墙保留自然深度，天空背景和遮挡可读性仍待完善；sector 灯光为线性近似，MF_SHADOW 使用暗色轮廓，尚未复刻距离 COLORMAP、brightmap、fuzz 和俯视全屏调色。地图高度按 tic 离散显示，变化边界同步实体位置；Momoi 无专用死亡动画时静止灰化。复杂制图技巧、复用 sidedef 等尚未声明兼容，解析失败会显示具体错误。自动检查不代替人工操作、声音及完整 M2 验收。
 
 当前 demo 格式明确限定为 version 109、单人 player 0、无 deathmatch/respawn/fast/nomonsters 的 13 字节头和四字节命令。原生入口预检长度与对齐结束标记，并再次核对内核实际读取的数据；不支持的文件显式拒绝。运行时由 `G_DoPlayDemo/G_ReadDemoTiccmd` 独占玩法命令，禁止现场输入、存读档和重开修补回放。Esc 暂停/继续，F10 返回 ETN，F9 再次进入；返回未结束的回放记为取消。
 
-回归判定使用原生完成边界的 `level_tics / 35` 向下取整秒数，正常 marker 结束且无死亡、目标图时间与工作簿一致才通过。首轮已验证 E1M1 29 秒与 MAP01 39 秒；完整 68 条、实时长稳态性能和完整 M2 人工验收仍待后续完成。独立参考程序的现有 M1 命令差分入口未改为 demo 参考模式。
+回归判定使用原生完成边界的 `level_tics / 35` 向下取整秒数，正常 marker 结束且无死亡、目标图时间与工作簿一致才通过。第二轮俯视包已验证 E1M1 29 秒与 MAP01 39 秒，并通过另外 10 条分层抽样的真实宿主 `timedemo` 回归：Doom E1M5、E2M1、E3M6、E4M7、E1M8，Doom II MAP02、MAP17、MAP27、MAP30、MAP31；累计 12/68 条时间匹配、完整读取且无死亡。用户本轮人工验证未发现明显行为问题。加速回归不代替实时性能或音频验收；完整 68 条、实时长稳态性能和完整 M2 阶段验收仍待后续完成。独立参考程序的现有 M1 命令差分入口未改为 demo 参考模式。
 
 M2 使用独立 `user://etndoom_m2/` 缓存与存档目录，复用 M1 会话身份/事件 ack/控制服务，单进程仅允许一个活动内核。更新任一包后完整退出重启；不同构建的驻留桥接或内核混配会被拒绝。PCK/ZIP 不包含工作簿、LMP 或商业 WAD。
 

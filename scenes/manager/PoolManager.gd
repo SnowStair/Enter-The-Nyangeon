@@ -86,6 +86,9 @@ const IDLE_LIMITS := {
 	"enemy_bullet_1": 200,
 	"enemy_bullet_2": 40,
 	"enemy_missile_1": 20,
+	# 弹幕系统专用弹体（DanmakuEmitter）：预算由 DanmakuSet.max_active_bullets 先行拦截，
+	# 这里的 160 是硬上限，留出其余敌方弹与瞬时峰值的余量。
+	"danmaku_bullet_1": 160,
 	"enemy_explosion": 20,
 	"bullet_smoke_1": 30,
 	"bullet_smoke_2": 30,
@@ -331,6 +334,10 @@ func get_text_tick_skip() -> int:
 	# 手动档是「上限」（设置项）：自适应只在此基础上再降（skip 更大 = 更疏），不会更密。
 	return maxi(ceiling, _text_tick_skip)
 
+# 只读：对外暴露同一份 FPS 平滑值，供 AI 等其它系统复用（α=0.2，10Hz 更新）。
+func get_fps_ema() -> float:
+	return _fps_ema
+
 # Game.damage_text_freq → 上限 skip：0=关 / 1=低(4) / 2=中(3) / 3=高(2) / 4=最高(1)。
 func _freq_ceiling_skip() -> int:
 	match Game.damage_text_freq:
@@ -547,9 +554,29 @@ func sort_pool(_body_name: String):
 # ---------------- 归属登记 / 自注销 ----------------
 func _register_node_pool(body: Node, body_name: String) -> void:
 	_node_pool[body.get_instance_id()] = body_name
+	var entry: Dictionary = pool[body_name]
+	if body.has_signal(&"pool_idle_changed"):
+		if not entry.has("idle_candidates"):
+			# 旧弹体或模组节点也可能在同一池；状态未知的成员始终保留为候选。
+			entry["idle_candidates"] = entry["set"].duplicate()
+		_on_pool_idle_changed(body, body.get("is_idle") == 1)
+		if not body.is_connected(&"pool_idle_changed", _on_pool_idle_changed):
+			body.connect(&"pool_idle_changed", _on_pool_idle_changed)
+	elif entry.has("idle_candidates"):
+		entry["idle_candidates"][body] = true
 	if not body.has_meta("_pool_exit_connected"):
 		body.set_meta("_pool_exit_connected", true)
 		body.tree_exiting.connect(_on_pooled_node_exit.bind(body))
+
+func _on_pool_idle_changed(body: Node, idle: bool) -> void:
+	var pid = _node_pool.get(body.get_instance_id())
+	if pid == null:
+		return
+	var candidates: Dictionary = pool[pid]["idle_candidates"]
+	if idle:
+		candidates[body] = true
+	else:
+		candidates.erase(body)
 
 func _on_pooled_node_exit(body: Node) -> void:
 	_remove_node_from_pool(body)
@@ -571,6 +598,8 @@ func _remove_node_from_pool(body: Node) -> void:
 	if idx != -1:
 		arr.remove_at(idx)
 	entry["set"].erase(body)
+	if entry.has("idle_candidates"):
+		entry["idle_candidates"].erase(body)
 	_entry_idle(entry).erase(body)
 	if arr.is_empty():
 		pool.erase(pid)
@@ -610,7 +639,10 @@ func _scan_fill_idle(entry) -> void:
 	var cache: Array = _entry_idle(entry)
 	cache.clear()
 	var tset = entry["set"]
-	for n in entry["body"]:
+	var candidates = entry.get("idle_candidates")
+	# 零或一个候选时，遍历结果与整池扫描完全相同；多个候选沿用注册顺序。
+	var bodies = candidates if candidates != null and candidates.size() <= 1 else entry["body"]
+	for n in bodies:
 		if n != null and is_instance_valid(n) and tset.has(n) and n.get("is_idle") == 1:
 			cache.push_back(n)
 

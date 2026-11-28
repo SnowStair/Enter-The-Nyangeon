@@ -2,9 +2,17 @@ class_name PlayerBullet
 extends HitBox
 
 signal in_idle(bullet_body: Node)
+signal pool_idle_changed(body: Node, idle: bool)
 
 ## 仅破隐子弹使用：击杀时返还本次消耗的穿透值。
 const REFUND_PENETRATE_META := &"refund_penetrate_on_kill"
+## Hare 锁定弹的命中标记（逐发状态）：`hare_ps._on_bullet_hit` 据此判定。
+## 回池必须在 idle_state() 统一清除——同一池（player_bullet）还被道具分裂弹/
+## 常态射击等站点复用，不能只靠各个 spawn 入口自己 remove_meta。
+const LOCKED_SHOT_META := &"hare_locked_shot"
+## 无人机来源标记（逐发状态）：无人机弹本身，以及由无人机弹触发的道具 volley 子弹。
+## 带此标记的子弹触发道具 volley 时不再继承 Hare 锁定标记（避免无人机间接喂锁定层）。
+const DRONE_ORIGIN_META := &"hare_drone_origin"
 
 var velocity: Vector2
 var acceleration: Vector2 = Vector2.ZERO
@@ -33,7 +41,11 @@ var flight_time: float = 0.0
 @export var slow_down: bool = false
 @export var slow_time: float = 0
 
-var is_idle: int = 1
+var is_idle: int = 1:
+	set(value):
+		if is_idle != value:
+			is_idle = value
+			pool_idle_changed.emit(self, value == 1)
 
 var _shape_gen: int = 0
 
@@ -69,14 +81,14 @@ func _ready():
 	manages_own_hits = does_direct_hit()
 	if manages_own_hits:
 		_setup_self_hits()
-	if line != null and line_2 != null:
-		var p := _ensure_player()
-		line.life_timer = 4
-		line_2.life_timer = line.life_timer
-		if p != null:
-			line.scale_mult = p.stats.bullet_scale
-			line_2.scale_mult = p.stats.bullet_scale
+	var trail_player := _ensure_player()
+	if line != null:
+		if trail_player != null:
+			line.scale_mult = trail_player.stats.bullet_scale
 		line.update_width()
+	if line_2 != null:
+		if trail_player != null:
+			line_2.scale_mult = trail_player.stats.bullet_scale
 		line_2.update_width()
 	
 	is_on_ready()
@@ -92,10 +104,16 @@ func does_direct_hit() -> bool:
 
 func apply_penetrate_dealt():
 	var cb: Callable = func(victim: Node, _actual_damage: float):
+		if victim == null or not is_instance_valid(victim):
+			return
 		var is_prop: bool = victim.is_in_group("SceneProp")
-		var spent: int = maxi(0, int(victim.stats.penetrate_resis))
+		# SceneProp 的 PropStats 是子节点（根节点没有 stats）；取不到按 0，避免打道具时崩。
+		var vstats = victim.get("stats")
+		if vstats == null and is_prop:
+			vstats = victim.get_node_or_null("PropStats")
+		var spent: int = 0 if vstats == null else maxi(0, int(vstats.penetrate_resis))
 		# 先返还，再扣减：击杀时子弹回到命中前的穿透值，避免这次击杀把自己回收。
-		if not is_prop and has_meta(REFUND_PENETRATE_META) and victim.stats.hp <= 0:
+		if not is_prop and has_meta(REFUND_PENETRATE_META) and vstats != null and vstats.hp <= 0:
 			penetrate += spent
 		if not is_prop:
 			GameEvents.emit_player_bullet_hit_enemy(self, victim)
@@ -117,6 +135,10 @@ func apply_penetrate_dealt():
 func idle_state():
 	reset_physics_interpolation()
 	remove_meta(REFUND_PENETRATE_META)
+	# 单点收口：逐发射击标记不能跨「池复用」存活。所有回收路径（撞墙/穿透耗尽/
+	# kill_time/满额强收）都经过这里；节点上本来没有该 meta 时是空操作。
+	remove_meta(LOCKED_SHOT_META)
+	remove_meta(DRONE_ORIGIN_META)
 	if is_idle == 0:
 		ExtensionHooks.notify_named("on_projectile_despawned", [self])
 	is_idle = 1
@@ -138,10 +160,11 @@ func idle_state():
 	self.visible = false
 	self.global_position = Vector2.ZERO
 	self.velocity = Vector2.ZERO
-	if line != null and line_2 != null:
+	if line != null:
 		line.is_idle = true
-		line_2.is_idle = true
 		line.reset()
+	if line_2 != null:
+		line_2.is_idle = true
 		line_2.reset()
 
 func active_state():
@@ -163,19 +186,20 @@ func active_state():
 	ray_cast_2d.target_position.x = speed * 0.0167
 	if slow_down == true:
 		ACCELERATION = speed / slow_time
-	if line != null and line_2 != null:
-		var p := _ensure_player()
-		line.reset()
-		line_2.reset()
-		line.is_idle = false
-		line_2.is_idle = false
-		line.life_timer = 4
-		line_2.life_timer = line.life_timer
-		if p != null:
-			line.scale_mult = p.stats.bullet_scale
-			line_2.scale_mult = p.stats.bullet_scale
-		line.update_width()
-		line_2.update_width()
+	if line != null or line_2 != null:
+		var trail_player := _ensure_player()
+		if line != null:
+			line.reset()
+			line.is_idle = false
+			if trail_player != null:
+				line.scale_mult = trail_player.stats.bullet_scale
+			line.update_width()
+		if line_2 != null:
+			line_2.reset()
+			line_2.is_idle = false
+			if trail_player != null:
+				line_2.scale_mult = trail_player.stats.bullet_scale
+			line_2.update_width()
 	self.visible = true
 	flight_time = 0
 	# 朝向一次定型；之后仅在变向（r_move/反弹）时更新，直线弹不再每帧重算
@@ -194,7 +218,9 @@ func _physics_process(delta):
 	
 	if ray_cast_2d.is_colliding():
 		var collider = ray_cast_2d.get_collider()
-		if collider.is_in_group("BulletWall"):
+		# RayCast2D 缓存的是上一物理帧结果；命中的墙层可能已被 Barricade.on_stop
+		# → overlay.queue_free() 释放，此时 get_collider() 返回 null。无效视为本帧无墙。
+		if collider != null and is_instance_valid(collider) and collider.is_in_group("BulletWall"):
 			var collision_position: Vector2 = ray_cast_2d.get_collision_point()
 			global_position = collision_position
 			if collision_num > 0:

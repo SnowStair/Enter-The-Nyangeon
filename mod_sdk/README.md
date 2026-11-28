@@ -58,6 +58,8 @@ res://mods/example/defs/characters/example_hero.tscn
 | `defs/levels/` | `Level` | `level_id` |
 
 > 各 kind 现均接入 UI：`characters`/`shop_characters`/`clothes` → 选人/商店，`upgrades` → 三选一与物品浏览器，`enemies` → 敌人测试房与波次，`supports` → 支援池，`game_modes`/`levels` → 模式/选关。
+> 支援 EX 类升级项可用 `AbilityUpgrade.support_gate`（`0` 不限制 / `1` 任意支援 / `2` 指定支援）+ `support_ids`（`2` 时生效）声明「仅本局出战支援满足条件时才进入三选一候选」，不写时与旧内容行为一致。
+> 支援卡可配 `SupportCard.ex_charge_gain`（默认 `1.0`）设基础击杀充能；本局修正经 `SupportData.set_ex_modifiers(source_id, {...})` / `clear_ex_modifiers(source_id)`，键为 `charge_add/charge_mult`、`cost_add/cost_mult`、`duration_add/duration_mult`、`power_mult`、`range_mult`（只作用 ayane 单发爆炸半径），不写时与旧行为一致。
 > `manifest.characters` 是**显式补充**（只跳过 `characters` 的目录扫描，其余 kind 照常扫描），条目 `{"card":"res://...","card_scene":"res://..."}`。
 > 角色的 `unlock_mode` 决定 `auto`（自动解锁）或 `shop`（需 `defs/shop_characters/` 条目，见 `CHARACTER_GUIDE.md` §3.13）。
 
@@ -107,7 +109,7 @@ res://mods/example/defs/characters/example_hero.tscn
 
 ## 8. 安装
 
-- 游戏内：主菜单左下角 **MOD** 按钮 → `导入 zip` → 选 zip → **重启游戏** 生效。
+- 游戏内：主菜单 **OPTION** → **MOD** 页签 → `导入 zip` → 选 zip → **重启游戏** 生效；桌面端也可以把 `.zip` 直接拖进该页签（仅面板展开且当前页为 MOD 时生效）。
 - 手动：把 `<mod_id>.pck` 与 `mod.json` 放到 `user://mods/<mod_id>/`（Windows 为 `%APPDATA%\Godot\app_userdata\Enter The Nyangeon\mods\`）。
 - 桌面端还会扫描**可执行文件同目录的 `mods/`**（便携模式，只读）。
 

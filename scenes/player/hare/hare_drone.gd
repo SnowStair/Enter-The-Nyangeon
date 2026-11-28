@@ -14,10 +14,8 @@ const RELEASE_ORBIT_DIST: float = 96.0
 const AIM_SMOOTH: float = 10.0
 ## 无人机命中带 hare_mark 的敌人时额外回复的电量。
 const ENERGY_HIT_REGEN: float = 2.0
-## 无人机独立基础伤害（T0–T3）：不乘玩家 bullet_damage 基础值，只吃其乘区。
+## 无人机独立基础伤害（T0–T3）：在其上**加算**玩家子弹基础伤害（乘区前的 base+add）。
 const DRONE_BASE_DAMAGE: Array[float] = [24.0, 36.0, 50.0, 66.0]
-## 玩家子弹伤害按该比例加算给无人机（不再直接乘 bullet_damage_mult）。
-const DRONE_BULLET_DAMAGE_RATIO: float = 0.3
 
 @export var player: Node
 @export var phase: float = 0.0
@@ -233,7 +231,14 @@ func _shoot() -> void:
 
 func _configure_bullet(node: Node, _guard: bool) -> void:
 	# 池复用可能残留锁定弹标记：无人机弹必须始终视为普通玩家弹。
-	node.remove_meta("hare_locked_shot")
+	node.remove_meta(PlayerBullet.LOCKED_SHOT_META)
+	# 标记无人机来源：本弹触发的道具 volley 不参与 Hare 锁定标记（见 auto_aimer）。
+	node.set_meta(PlayerBullet.DRONE_ORIGIN_META, true)
+	# 逐发清空命中闭包：正常路径下 _pre_bullet 会 emit player_shot_position →
+	# Player.bullet_hit_damage 的 DamageData.fill 重置；一旦监听缺失（换角色窗口/探针），
+	# 同一复用节点上的 mark_regen 闭包会逐发累积，这里兜底清空。
+	if node.get("damage_data") != null:
+		node.damage_data.on_damage_dealt.clear()
 	var equip: float = 1.0
 	if player != null and player.get("stats") != null:
 		# 装备伤害强化：与 hare_aim buff 层数对齐，每层 +3% 装备伤害（只在 RELEASE 生效）。
@@ -250,14 +255,18 @@ func _configure_bullet(node: Node, _guard: bool) -> void:
 
 func _pre_bullet(node: Node, guard: bool) -> void:
 	GameEvents.emit_player_shot_position(shoot_position.global_position, node)
-	# 无人机独立基础伤害：不吃玩家 bullet_damage 基础值，但吃 bullet_damage_mult/global/暴击/装备。
+	# 伤害口径：基础值 = 独立基础 + 玩家子弹基础伤害（base_bullet_damage + bullet_damage_add，乘区前）；
+	# 之后整段乘玩家子弹伤害乘区（PlayerData.bullet_damage_mult）、全局/暴击/模式倍率/装备。
 	if node.get("damage_data") != null and player != null and player.get("stats") != null:
 		var dd = node.damage_data
 		var ps = player.get_node_or_null("HarePS")
 		var t: int = clampi(int(ps.get("now_t")), 0, 3) if ps != null else 0
 		var equip: float = float(player.stats.equip_damage) * (1.0 + float(release_level) * 0.03)
-		var base_dmg: float = DRONE_BASE_DAMAGE[t] + float(player.stats.bullet_damage) * DRONE_BULLET_DAMAGE_RATIO
-		var dmg: float = base_dmg * float(player.stats.global_damage)
+		# 乘区前的子弹基础伤害：与 PlayerData 的 bullet_damage 拆解同源（base+add，不含 bullet_damage_mult/ability_mult）。
+		var bullet_base: float = float(maxi(1, PlayerData.base_bullet_damage + PlayerData.bullet_damage_add))
+		var bullet_mult: float = maxf(0.0, float(PlayerData.bullet_damage_mult))
+		var base_dmg: float = DRONE_BASE_DAMAGE[t] + bullet_base
+		var dmg: float = base_dmg * bullet_mult * float(player.stats.global_damage)
 		if bool(dd.is_crit):
 			dmg *= float(player.stats.critical_damage)
 		dmg *= _current_ratio() * equip
@@ -267,7 +276,8 @@ func _pre_bullet(node: Node, guard: bool) -> void:
 			dd.source_type.append(GameTags.EQUIP)
 	# 无人机弹视为装备伤害：追加 EQUIP_DAMAGE 标签，吃通用装备易伤（hare_mark）。
 	if node.get("damage_data") != null:
-		node.damage_data.damage_type.append(GameTags.EQUIP_DAMAGE)
+		if not node.damage_data.damage_type.has(GameTags.EQUIP_DAMAGE):
+			node.damage_data.damage_type.append(GameTags.EQUIP_DAMAGE)
 	# 命中带 hare_mark 的敌人时给 Hare 回电。
 	if node.get("damage_data") != null and player != null:
 		var ps = player.get_node_or_null("HarePS")

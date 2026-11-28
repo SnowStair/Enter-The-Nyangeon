@@ -48,6 +48,9 @@ skills-lock.json
 # 第三方 WAD 及配套资料；自制 wad/MAP01.wad 继续跟踪
 /etndoom_mod/wad/Third Party WAD/
 
+# 本地 demo 回归测试资产及清单
+/etndoom_mod/demo/
+
 # 调试中的在制品，保留本地
 /mod_sdk/mobile_hotfix/
 

@@ -2,7 +2,7 @@
 
 ETNDOOM 将 Crispy Doom 单人运行时接入 Enter The Nyangeon。当前开发入口为 **M1**，Mod ID 为 `etndoom_m1`，桥接与内核均使用 **ABI 2**，目标平台为 **Windows x64**。
 
-M1 已实现新游戏、当前图重开、死亡重生、流程确认、暂停、8 个存档槽及 SDL_mixer/OPL 音频，已通过 fork 本体的迁移兼容检查。2026-11-26 用户确认 DSS E2M2 性能问题已修复，一般人工回归验证通过；M1 完整阶段验收另行记录，当前构建用于本地验证，不代表已完成正式组合分发。
+M1 已实现新游戏、当前图重开、死亡重生、流程确认、暂停、8 个存档槽及 SDL_mixer/OPL 音频，已通过 fork 本体的迁移兼容检查。一般人工回归验证通过；M1 完整阶段验收另行记录，当前构建用于本地验证，不代表已完成正式组合分发。
 
 ## Requirements / 构建环境
 
@@ -37,7 +37,6 @@ etndoom_mod/wad/
 | `doom` | `Third Party WAD/doom.wad` | The Ultimate Doom |
 | `dss` | `Third Party WAD/doom.wad` + `Third Party WAD/dss/DSS.wad` | Doom + DSS；DSS 替换 E2/E4 地图 |
 
-DSS 使用 WAD 内嵌的 DEHACKED；外部 `DSS.deh` 仅保留作参考，不额外加载。只需准备要运行的资源配置所需文件。
 
 **当前资源路径仍写在源码中，尚无通用资源选择配置。** `m1/session.gd` 中的 `IWAD`、`PWAD`、`DOOM`、`DSS` 默认以 `E:/Enter-The-Nyangeon-ETNDoom/etndoom_mod/wad/` 为根。若克隆到其他目录，先按实际位置修改这些常量，再构建 Mod。第三方资源常量指向 `Third Party WAD/`，自制 `PWAD` 仍指向原来的 `MAP01.wad`。移动资源或修改常量后，须重新打包并安装新 ZIP，既有 PCK 不会自动更新路径。
 
@@ -72,7 +71,7 @@ DSS 可使用 `--m1-resource=dss --m1-episode=2 --m1-map=1`；自制夹具可使
 
 正式 Mod 源码、构建脚本、接口头、固定依赖包及许可证、自制 `MAP01.wad` 随仓库保存。原生构建目录、解压源码、下载缓存、生成的 Mod 包与 Python 缓存由各级 `.gitignore` 排除。
 
-`ETNDOOM/` 详细知识库、根目录 `AGENTS.md`、第三方 WAD、`release/`、`.migration/` 及 ETNDOOM 本地测试脚本和证据仅本地保留，克隆仓库不会取得。已有上游跟踪的 `tests/` 文件继续保留；本地 ETNDOOM 测试不属于公开构建流程的前置条件。
+`ETNDOOM/` 详细知识库、根目录 `AGENTS.md`、第三方 WAD、`etndoom_mod/demo/` 中的 LMP 与 `Demo.xlsx` 测试清单、`release/`、`.migration/` 及 ETNDOOM 本地测试脚本和证据仅本地保留，克隆仓库不会取得。demo 资产不随 Mod 包分发；M2 起规划接入原生 demo 回归，当前 M1 入口尚未提供该功能。已有上游跟踪的 `tests/` 文件继续保留；本地 ETNDOOM 测试不属于公开构建流程的前置条件。
 
 ## Runtime Observation / 运行观察接口
 

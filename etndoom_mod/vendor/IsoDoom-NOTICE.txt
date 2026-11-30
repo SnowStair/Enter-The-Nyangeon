@@ -1,0 +1,20 @@
+IsoDoom / 探索显示算法归属
+
+上游项目：IsoDoom，joepadmiraal/isodoom 及其贡献者
+来源：https://github.com/joepadmiraal/isodoom
+固定提交：a61389758d296912eb224e37a7c0d53f4fa3f3a3
+参考文件：src/Render/FogOfWar.cs
+许可：GNU General Public License v2.0 or later（GPL-2.0-or-later）
+许可原文：同目录 IsoDoom-COPYING.txt，按上游 COPYING 原始字节保留。
+
+ETNDOOM 于 2026-11-29 将其 BSP 近到远遍历、360°角列遮挡与
+skip-list 算法适配为 m2/exploration.gd，采用 4096 角列。
+适配文件遵循 GPL-2.0-or-later，保留固定来源与修改说明。
+修改包括：只读 M2 表现帧、独立探索记忆、不写原生 ML_MAPPED、
+仅发现可见 subsector 自身 sector、double 坐标、迭代遍历及生命周期验证。
+F8 / Tab 保留探索遮蔽，探索记忆由独立伴随文件恢复。
+此算法仅用于显示，不参与原生碰撞、攻击、AI 或 demo 命令。
+
+其他可读性处理的设计参考为上游 LevelScene.Fog.cs、LevelScene.cs
+及 shaders/level.gdshaderinc；对应 ETNDOOM 实现与边界见模组 README。
+商业 WAD、IsoDoom 游戏资产及参考仓库不随本包分发。

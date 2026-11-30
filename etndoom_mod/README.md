@@ -33,6 +33,7 @@ etndoom_mod/wad/
 | 资源参数 | 所需文件 | 用途 |
 | --- | --- | --- |
 | `fixture` | `Third Party WAD/DOOM2.WAD` + `MAP01.wad` | 自制 MAP01；默认资源配置 |
+| `mousetest`（仅 M2） | `Third Party WAD/DOOM2.WAD` + `MouseTest.wad` | 鼠标指向专项 MAP01，本地测试资产 |
 | `doom2` | `Third Party WAD/DOOM2.WAD` | 原版 Doom II |
 | `doom` | `Third Party WAD/doom.wad` | The Ultimate Doom |
 | `dss` | `Third Party WAD/doom.wad` + `Third Party WAD/dss/DSS.wad` | Doom + DSS；DSS 替换 E2/E4 地图 |
@@ -83,7 +84,7 @@ M1 的 framebuffer 画面使用 `session.command(cmd, false)` 的轻量步进结
 
 ## M2 Preview / M2 俯视试玩与 demo 对照
 
-M2 已接入有界批量表现帧、原生 demo，以及内核 BSP 地面/墙面、动态高度/灯光/纹理、原生 sprite 实体和 Momoi 纯视觉镜像。WASD 按屏幕方向移动，鼠标在玩家脚底高度平面决定朝向；碰撞、战斗、拾取、机关与流程仍由原生内核执行。
+M2 已接入有界批量表现帧、原生 demo，以及内核 BSP 地面/墙面、动态高度/灯光/纹理、原生 sprite 实体和 Momoi 纯视觉镜像。WASD 按屏幕方向移动，鼠标按实际显示的地面、墙面或实体表面决定朝向，无可见交点时回退到玩家脚底高度平面；俯视区域使用中心热点十字指针。碰撞、战斗、拾取、机关与流程仍由原生内核执行，显示取点不代表命中保证。
 
 画面同时保留 ETN 血量/额外血量/当前武器弹药和完整 DOOM 原生画面/HUD。ETN 控件采用本体样式的只读适配，血量以 100 为显示基准拆分，超出部分显示为额外血量；不写入本体 Stats 或触发本体死亡/拾取逻辑。原生画面保留护甲、钥匙及全弹药信息，也承接结算/结束流程。
 
@@ -104,15 +105,27 @@ py -3 etndoom_mod/build_m2.py
 
 将宿主和 LMP 路径改为实际文件。资源路径仍沿用前文 `m1/session.gd` 中的本地常量。`--m2-resource` 接受 `fixture/doom2/doom/dss`；demo 仅接受纯 `doom/doom2`，不叠加 PWAD。`--m2-mode` 为 `playdemo`（35 Hz 实时）或 `timedemo`（加速探针，每 tic 完整执行）；不指定 demo 时为可操作的 `live`，可用 `--m2-episode`、`--m2-map`、`--m2-skill` 选图，`--m2-jump=on` 开启原生跳跃（默认 off，demo 禁用）。`--m2-probe` 只准备接口，供本地测试脚本调用。
 
+M2 另提供 `--m2-resource=mousetest`：读取 `wad/MouseTest.wad`，仅允许 MAP01，存档独立保存。此 WAD 为用户提供的瞄准验证地图，不内嵌到 Mod ZIP；本机绝对路径配置位于 `m2/session.gd`。缺少文件时按资源打开失败提示处理。
+
 例如试玩 Doom E1M2：
 
 ```powershell
 & 'C:/Games/Enter The Nyangeon/Enter The Nyangeon.exe' -- --etndoom=m2 --m2-resource=doom --m2-episode=1 --m2-map=2
 ```
 
-操作：WASD 屏幕方向移动，Shift 跑步，鼠标朝向，左键或 Ctrl 开火，E 使用，1–7 切武器；开启跳跃时 Space 跳跃。Tab 切换跟随/俯瞰，减号/等号按 10mu 调整跟随视野（640–1600mu）。Esc 暂停，Enter 重生/流程确认，F5 重开，F6/F7 保存/读取选定的 1–8 槽，F10 返回 ETN，F9 再入；工具栏可开始新游戏。失焦与 UI 接管会清输入，恢复焦点不会解除手动暂停。
+操作：WASD 屏幕方向移动，Shift 跑步，鼠标朝向，左键或 Ctrl 开火，E 使用，1–7 切武器；开启跳跃时 Space 跳跃。Tab 切换跟随/俯瞰，F8 切换可读增强/自然遮挡，减号/等号按 10mu 调整跟随视野（640–1600mu）。Esc 暂停，Enter 重生/流程确认，F5 重开，F6/F7 保存/读取选定的 1–8 槽，F10 返回 ETN，F9 再入；工具栏可开始新游戏。失焦与 UI 接管会清输入，恢复焦点不会解除手动暂停。
 
-本轮是开发试玩：普通 ceiling 隐藏、前墙保留自然深度，天空背景和遮挡可读性仍待完善；sector 灯光为线性近似，MF_SHADOW 使用暗色轮廓，尚未复刻距离 COLORMAP、brightmap、fuzz 和俯视全屏调色。地图高度按 tic 离散显示，变化边界同步实体位置；Momoi 无专用死亡动画时静止灰化。复杂制图技巧、复用 sidedef 等尚未声明兼容，解析失败会显示具体错误。自动检查不代替人工操作、声音及完整 M2 验收。
+可读增强借鉴 [isodoom](https://github.com/joepadmiraal/isodoom) 的局部剖切与主角照度思路：默认在玩家前方按 80mu 半径切开遮挡墙，保留脚底以上 32mu 墙脚、门与门楣；大于 24mu 的高差加窄边提示，存活主角最低亮度为 128/255。F8 切回自然深度对照，俯瞰显示完整墙面。只改变表现，不改内核碰撞、视线、战斗、灯光或 demo 命令。
+
+俯视默认隐藏未探索区域及其中实体。探索从玩家位置向 360° 展开，闭门/实墙阻挡，门打开或窗口存在高度开口时可发现后方；已探索区域持续显示，F8 和 Tab 都保留遮蔽。发现以 sector 为单位，共用 sector 的分离区域可能一起显示；窗口算法不模拟眼高或原生攻击视线。适配来源固定为 IsoDoom `a61389758d296912eb224e37a7c0d53f4fa3f3a3`，`m2/exploration.gd` 遵循 GPL-2.0-or-later，归属与原始许可文本随 M2 ZIP 保留。
+
+探索记忆与原生存档同时保存为 `.etns.exploration.json`，以完整原生存档 SHA-256 绑定。读档恢复对应历史，新局/重开清空探索。旧档或伴随文件缺失、损坏、身份不符时，会提示并按原生自动地图与当前位置重建；这是兼容回退，不能精确恢复此前 360° 探索历史。原生存档与探索文件并非跨文件原子事务，探索文件写失败不会取消已完成的原生保存。
+
+本轮是开发试玩：普通 ceiling 隐藏，天空背景仍待完善；高台地面、大型装饰和受保护门楣仍可能遮挡。sector 灯光为线性近似，MF_SHADOW 使用暗色轮廓，尚未复刻距离 COLORMAP、brightmap、fuzz 和俯视全屏调色。地图高度按 tic 离散显示，变化边界同步实体位置；Momoi 无专用死亡动画时静止灰化。复杂制图技巧、复用 sidedef 等尚未声明兼容，解析失败会显示具体错误。自动检查不代替人工操作、声音及完整 M2 验收。
+
+可读性版本已通过 Doom E1M2、Doom II MAP01、DSS E2M2/E2M3 的真实窗口同 tic 对照和独立 GPU 检查；切换不改变原生状态。E1M1/MAP01 两条 demo 重跑仍为 29/39 秒，三图各10秒实时样本约60FPS。用户于 2026-11-30 确认本次问题与新增功能均已完成；长期性能与完整 M2 阶段验收仍单独跟进。
+
+探索/瞄准版本补充了上述四图的遮蔽、动态墙、同槽覆盖保存/读取及 F8/Tab 检查；三图各10秒移动与鼠标负载样本约60FPS，欠账小于1tic。MouseTest 的窗口转换和原生角数值检查已通过，墙面目标的旧高度投影误差已修正。本轮鼠标偏移及探索功能已获用户完成确认；此前自动样本未复现同高地面持续偏移的证据仍保留，不将人工完成结论改写为已穷尽全部根因或桌面配置。
 
 当前 demo 格式明确限定为 version 109、单人 player 0、无 deathmatch/respawn/fast/nomonsters 的 13 字节头和四字节命令。原生入口预检长度与对齐结束标记，并再次核对内核实际读取的数据；不支持的文件显式拒绝。运行时由 `G_DoPlayDemo/G_ReadDemoTiccmd` 独占玩法命令，禁止现场输入、存读档和重开修补回放。Esc 暂停/继续，F10 返回 ETN，F9 再次进入；返回未结束的回放记为取消。
 

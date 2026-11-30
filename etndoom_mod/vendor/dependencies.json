@@ -44,5 +44,17 @@
     "link": "dynamic",
     "target": "x86_64-w64-mingw32",
     "audio_route": "Crispy SFX + software OPL using the active IWAD GENMIDI; no external music packs or SoundFont"
+  },
+  "isodoom_exploration": {
+    "repository": "https://github.com/joepadmiraal/isodoom",
+    "commit": "a61389758d296912eb224e37a7c0d53f4fa3f3a3",
+    "source": "src/Render/FogOfWar.cs",
+    "source_sha256": "5c6ce60241da6dad313bfad72c9d0820fe613fcef39f362462a0c797a6994e86",
+    "license": "GPL-2.0-or-later",
+    "license_file": "IsoDoom-COPYING.txt",
+    "notice_file": "IsoDoom-NOTICE.txt",
+    "adaptation": "../m2/exploration.gd",
+    "modified_date": "2026-11-29",
+    "runtime_dependency": false
   }
 }

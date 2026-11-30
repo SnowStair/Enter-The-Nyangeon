@@ -6,6 +6,9 @@ const WORLD := preload("world_view.gd")
 const CACHE := preload("resource_cache.gd")
 const ENTITIES := preload("entity_view.gd")
 const HUD := preload("hud.gd")
+const EXPLORATION := preload("exploration.gd")
+const EXPLORATION_SAVE := preload("exploration_save.gd")
+const AIM_PICKER := preload("aim_picker.gd")
 const TICRATE := 35.0
 const MAX_BACKLOG := 350.0
 var entry: Node
@@ -34,6 +37,8 @@ var frame_count := 0
 var channel_usec := 0
 var accepted_world := -1
 var overview := false
+var readability_enabled := true
+var readability_button: Button
 var game_size := 960.0
 var overview_size := 1600.0
 var overview_focus := Vector3.ZERO
@@ -42,6 +47,11 @@ var initialized := false
 var timings: Dictionary = {}
 var cold_load_usec := 0
 var mouse_position := Vector2(INF, INF)
+var fog: RefCounted = EXPLORATION.new()
+var pending_fog_load := -1
+var fog_notice := ""
+var aim_picker: RefCounted = AIM_PICKER.new()
+var last_aim_pick: Dictionary = {}
 
 func _ready() -> void:
 	var cold_start := Time.get_ticks_usec()
@@ -64,6 +74,13 @@ func _ready() -> void:
 	column.add_child(toolbar)
 	for spec in [["返回 F10", _return], ["暂停 Esc", _toggle_pause], ["俯瞰 Tab", _toggle_overview]]:
 		_button(toolbar, spec[0], spec[1])
+
+	readability_button = Button.new()
+	readability_button.focus_mode = Control.FOCUS_NONE
+	readability_button.add_theme_font_size_override("font_size", 12)
+	readability_button.pressed.connect(func(): set_readability_enabled(not readability_enabled))
+	toolbar.add_child(readability_button)
+	_update_readability_label()
 	if bridge.demo_mode == "live":
 		_button(toolbar, "新局", _new_game)
 		_button(toolbar, "重开 F5", func(): _control("restart_level"))
@@ -87,7 +104,8 @@ func _ready() -> void:
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	view.stretch_mode = TextureRect.STRETCH_SCALE
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.mouse_filter = Control.MOUSE_FILTER_PASS
+	view.mouse_default_cursor_shape = Control.CURSOR_CROSS
 	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	body.add_child(view)
 	viewport = SubViewport.new()
@@ -147,6 +165,7 @@ func _ready() -> void:
 	if not result.get("ok", false):
 		_fail(result)
 		return
+	entities.momoi.set_readability_enabled(readability_enabled)
 	if bridge.demo_mode == "live":
 		_build_new_game_dialog()
 	initialized = true
@@ -172,6 +191,13 @@ func _button(parent: Node, label: String, action: Callable) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		mouse_position = event.position
+	# Tab 必须在 GUI 默认焦点遍历前处理；输入框/新局弹窗仍保留自己的键盘导航。
+	if initialized and event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		if key == KEY_TAB and get_viewport().gui_get_focus_owner() == null and (new_game_dialog == null or not new_game_dialog.visible):
+			_toggle_overview()
+			get_viewport().set_input_as_handled()
+			return
 	# release 必须在 UI 捕获前清掉已有状态；press 只由未处理事件进入 gameplay。
 	if event is InputEventKey and not event.pressed:
 		input_adapter.handle_event(event)
@@ -189,6 +215,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F10: _return()
 			KEY_ESCAPE: _toggle_pause()
 			KEY_TAB: _toggle_overview()
+			KEY_F8: set_readability_enabled(not readability_enabled)
 			KEY_MINUS: game_size = minf(game_size + 10.0, 1600.0)
 			KEY_EQUAL: game_size = maxf(game_size - 10.0, 640.0)
 			KEY_F5: _control("restart_level")
@@ -254,13 +281,20 @@ func advance_seconds(seconds: float) -> Dictionary:
 			return {"ok": false}
 		count = mini(int(accumulator + 0.000000001), 8)
 	var executed_total := 0
+	# 从当前显示相机/几何取点一次；同一显示帧补多个tic时复用显示目标，
+	# 每tic再用最新原生玩家位置求yaw，避免补帧中拾取到尚未显示的运动状态。
+	var pointer := _pointer()
+	last_aim_pick = {}
+	if count > 0 and bridge.demo_mode == "live" and pointer.get("ok", false) and current_frame.get("world_valid", false):
+		var aim_start := Time.get_ticks_usec()
+		last_aim_pick = aim_picker.pick(camera, pointer.point, world, entities)
+		timings.aim_usec = Time.get_ticks_usec() - aim_start
 	for i in count:
 		var previous_world: int = bridge.world_epoch
 		var step_start := Time.get_ticks_usec()
 		var step: Dictionary
 		if bridge.demo_mode == "live":
-			var pointer := _pointer()
-			var cmd := input_adapter.build_command(current_frame, camera, pointer.get("point", Vector2.ZERO), pointer.get("ok", false), bridge.jump_enabled)
+			var cmd := input_adapter.build_command(current_frame, camera, pointer.get("point", Vector2.ZERO), pointer.get("ok", false), bridge.jump_enabled, last_aim_pick)
 			step = bridge.command(cmd, false)
 		else:
 			step = bridge.step_demo(1)
@@ -304,8 +338,11 @@ func _refresh_presentation() -> bool:
 	var world_start := Time.get_ticks_usec()
 	if int(frame.world_epoch) != accepted_world:
 		input_adapter.clear()
+		aim_picker.clear()
+		last_aim_pick = {}
 		world.clear_world()
 		entities.clear_world()
+		fog.clear()
 		accepted_world = int(frame.world_epoch)
 		if frame.world_valid:
 			var map_data: Dictionary = bridge.map_data()
@@ -313,6 +350,18 @@ func _refresh_presentation() -> bool:
 			if not built.get("ok", false):
 				_fail(built)
 				return false
+			var fog_built: Dictionary = fog.build(map_data)
+			if not fog_built.get("ok", false):
+				_fail(fog_built)
+				return false
+			if pending_fog_load >= 0:
+				var restored: Dictionary = EXPLORATION_SAVE.read(bridge, pending_fog_load, fog)
+				pending_fog_load = -1
+				if not restored.get("ok", false):
+					fog.seed_mapped(frame)
+					fog_notice = str(restored.error)
+			if bridge.demo_mode == "live":
+				aim_picker.prepare(world)
 			_fit_camera()
 	elif frame.world_valid:
 		var updated: Dictionary = world.apply_frame(frame)
@@ -322,8 +371,16 @@ func _refresh_presentation() -> bool:
 	world.visible = frame.world_valid
 	entities.visible = frame.world_valid
 	timings.world_usec = Time.get_ticks_usec() - world_start
-	var entity_start := Time.get_ticks_usec()
 	if frame.world_valid:
+		var exploration_start := Time.get_ticks_usec()
+		var exploration: Dictionary = fog.update(frame, world.height_changed)
+		if not exploration.get("ok", false):
+			_fail(exploration)
+			return false
+		world.set_exploration(fog.seen_sectors)
+		entities.set_exploration(fog.seen_sectors)
+		timings.exploration_usec = Time.get_ticks_usec() - exploration_start
+		var entity_start := Time.get_ticks_usec()
 		var rendered: Dictionary = entities.apply_frame(frame)
 		if not rendered.get("ok", false):
 			_fail(rendered)
@@ -332,7 +389,7 @@ func _refresh_presentation() -> bool:
 			# 地图高度目前按 tic 离散提交，实体在同一边界落位，避免平台与脚底错层。
 			entities.reset_interpolation()
 			_fit_camera()
-	timings.entities_usec = Time.get_ticks_usec() - entity_start
+		timings.entities_usec = Time.get_ticks_usec() - entity_start
 	if not current_frame.is_empty() and int(current_frame.gamestate) != int(frame.gamestate):
 		input_adapter.clear()
 	if not frame.world_valid:
@@ -428,9 +485,24 @@ func _fit_camera() -> void:
 	camera.far = camera_distance * 2.0 + 8192.0
 
 func _update_camera(alpha: float) -> void:
-	var focus: Vector3 = overview_focus if overview else entities.player_position(alpha) + Vector3(0, 28, 0)
+	var player: Vector3 = entities.player_position(alpha)
+	var focus: Vector3 = overview_focus if overview else player + Vector3(0, 28, 0)
 	camera.size = overview_size if overview else game_size
 	camera.position = focus + camera.basis.z * camera_distance
+	world.set_readability(readability_enabled, player, camera.basis.z, not overview)
+
+func set_readability_enabled(value: bool) -> void:
+	readability_enabled = value
+	input_adapter.clear()
+	_update_readability_label()
+	if initialized:
+		entities.momoi.set_readability_enabled(value)
+		_update_camera(1.0 if bridge.paused or stopped else clampf(accumulator, 0.0, 1.0))
+
+func _update_readability_label() -> void:
+	if readability_button != null:
+		readability_button.text = "可读增强 F8" if readability_enabled else "自然遮挡 F8"
+		readability_button.tooltip_text = "切换局部剖切、高差边线和主角暗部亮度；俯瞰时显示完整墙面。"
 
 func _toggle_overview() -> void:
 	overview = not overview
@@ -467,6 +539,9 @@ func _control(action: String, a: int = 0, b: int = 0, c: int = 0) -> void:
 	var result: Dictionary = bridge.request_flow_action(action, a, b, c)
 	notice.text = ("已完成：" if result.get("completed", false) else "已接受：") + action if result.get("ok", false) else "操作失败：" + str(result.get("error", result))
 	if result.get("ok", false):
+		if action == "load":
+			pending_fog_load = a
+			fog_notice = ""
 		if action in ["load", "restart_level", "reborn", "new_game"]:
 			stopped = false
 			accumulator = 0.0
@@ -475,6 +550,13 @@ func _control(action: String, a: int = 0, b: int = 0, c: int = 0) -> void:
 		if _consume_events() and _refresh_presentation():
 			_update_camera(1.0)
 			_draw_frame()
+			if action == "save" and result.get("completed", false):
+				var saved: Dictionary = EXPLORATION_SAVE.write(bridge, a, fog)
+				if not saved.get("ok", false):
+					notice.text = str(saved.error)
+			if not fog_notice.is_empty():
+				notice.text = fog_notice
+				fog_notice = ""
 	elif not bridge.running:
 		_fail(result)
 	previous_usec = Time.get_ticks_usec()
@@ -509,7 +591,7 @@ func _build_new_game_dialog() -> void:
 	var map := SpinBox.new()
 	map.prefix = "Map"
 	map.min_value = 1
-	map.max_value = 9 if entry.options.resource in ["doom", "dss"] else (1 if entry.options.resource == "fixture" else 32)
+	map.max_value = 9 if entry.options.resource in ["doom", "dss"] else (1 if entry.options.resource in ["fixture", "mousetest"] else 32)
 	map.value = entry.options.map
 	form.add_child(map)
 	new_game_dialog.confirmed.connect(func():
@@ -538,6 +620,7 @@ func _return() -> void:
 
 func _exit_tree() -> void:
 	input_adapter.clear()
+	aim_picker.clear()
 	if entities != null:
 		entities.close()
 	if world != null:

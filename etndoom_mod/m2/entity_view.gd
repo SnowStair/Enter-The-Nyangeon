@@ -54,6 +54,16 @@ var _serial := 0
 var _view_angle := 0
 var _billboard_yaw := 0.0
 var _quad_cache: Dictionary = {}
+var explored_sectors := PackedByteArray()
+
+func set_exploration(seen: PackedByteArray) -> void:
+	explored_sectors = seen
+
+func _sync_exploration(record: EntityRecord, sector: int) -> void:
+	var allowed := record.id == player_id or explored_sectors.is_empty() or (sector >= 0 and sector < explored_sectors.size() and explored_sectors[sector] != 0)
+	var show := allowed and (record.id == player_id or record.shown)
+	if record.node.visible != show:
+		record.node.visible = show
 
 func build(resource_cache: RefCounted, resource_catalog: Dictionary, view_camera: Camera3D) -> Dictionary:
 	close()
@@ -98,6 +108,7 @@ func clear_world() -> void:
 
 func close() -> void:
 	clear_world()
+	explored_sectors.clear()
 	if is_instance_valid(momoi):
 		momoi.clear()
 		momoi.free()
@@ -173,6 +184,7 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 		if not created and id != player_id and (continuous or repeated) and not record.moving and record.previous_angle == record.angle and record.observation == observation and light == record.light and not teleports.has(id):
 			record.seen = _serial
 			_ordered[index] = record
+			_sync_exploration(record, sector)
 			continue
 		var raw_x := words[offset + 5]
 		var raw_y := words[offset + 6]
@@ -241,6 +253,7 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 					return visual
 			elif (changed_angle or was_turning) and record.previous_angle == record.angle and record.shown:
 				_select_rotation(record, _view_angle, angle)
+		_sync_exploration(record, sector)
 	if registry.size() != count:
 		for id in registry.keys():
 			var retired: EntityRecord = registry[id]

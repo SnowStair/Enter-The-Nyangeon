@@ -5,3 +5,4 @@ ETN_*localization.csv text eol=crlf
 # Preserve third-party license bytes in the vendored source archive.
 etndoom_mod/vendor/Crispy-Doom-COPYING.md -text -eol whitespace=-blank-at-eol,-blank-at-eof
 etndoom_mod/vendor/SDL2-LICENSE.txt -text -eol whitespace=-blank-at-eol,-blank-at-eof
+etndoom_mod/vendor/IsoDoom-COPYING.txt -text -eol whitespace=-blank-at-eol,-blank-at-eof

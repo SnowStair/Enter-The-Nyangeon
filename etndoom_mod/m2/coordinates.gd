@@ -52,6 +52,12 @@ static func aim_on_plane(camera: Camera3D, viewport_point: Vector2, raw_x: int, 
 	if not is_finite(distance) or distance < 0.0:
 		return {"ok": false}
 	var target := ray_origin + ray_direction * distance
+	return aim_at_world(target, raw_x, raw_y, deadzone_mu)
+
+static func aim_at_world(target: Vector3, raw_x: int, raw_y: int, deadzone_mu: float = 2.0) -> Dictionary:
+	# 显示表面只提供朝向点；规则起点及最终命中仍由内核决定。
+	if not target.is_finite():
+		return {"ok": false}
 	var dx := float(target.x) - float(raw_x) / FRACUNIT
 	var dy := -float(target.z) - float(raw_y) / FRACUNIT
 	if dx * dx + dy * dy <= deadzone_mu * deadzone_mu:

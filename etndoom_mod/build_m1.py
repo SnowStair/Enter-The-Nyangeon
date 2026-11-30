@@ -34,8 +34,11 @@ def build(godot=GODOT, output=None, native_dir=None, build_id=None, stage="m1"):
         raise ValueError("不支持的构建阶段")
     mod_id = f"etndoom_{stage}"
     source_files = [SOURCE / f"entry/{stage}_entry.gd", SOURCE / f"{stage}/mod.json", *sorted((SOURCE / stage).glob("*.gd"))]
+    extra_licenses = []
     if stage == "m2":
         source_files.append(SOURCE / "m1/session.gd")
+        source_files.extend(sorted((SOURCE / stage).glob("*.gdshader")))
+        extra_licenses = [SOURCE / "vendor/IsoDoom-COPYING.txt", SOURCE / "vendor/IsoDoom-NOTICE.txt"]
     output = Path(output or SOURCE / f"build/{stage}").resolve()
     native_dir = Path(native_dir or SOURCE / "native/build/bin").resolve()
     native_workspace = native_dir.parent.parent
@@ -45,7 +48,7 @@ def build(godot=GODOT, output=None, native_dir=None, build_id=None, stage="m1"):
         if not path.is_file():
             raise FileNotFoundError(f"缺少已编译内核/依赖：{path}；请先运行 build_native.py")
     identity = hashlib.sha256()
-    for path in [SOURCE / "gdextension/bridge_m1.c", SOURCE / "gdextension/gdextension_interface.h", *source_files, *binaries]:
+    for path in [SOURCE / "gdextension/bridge_m1.c", SOURCE / "gdextension/gdextension_interface.h", *source_files, *extra_licenses, *binaries]:
         identity.update(path.read_bytes())
     build_id = build_id or identity.hexdigest()[:20]
     if not build_id or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in build_id):
@@ -95,12 +98,14 @@ def build(godot=GODOT, output=None, native_dir=None, build_id=None, stage="m1"):
                 pack.write(path, "licenses/" + name)
             # Godot 提供的接口头自身含 MIT 版权及许可；随包保留原文。
             pack.write(SOURCE / "gdextension/gdextension_interface.h", "licenses/godot_gdextension_interface.h")
+            for path in extra_licenses:
+                pack.write(path, "licenses/" + path.name)
             pack.writestr("licenses/LOCAL_VALIDATION.txt", f"本包仅用于本地 {stage.upper()} 验证。商业 WAD 不包含在内。正式组合分发授权和对应源码交付须按 ETNDOOM 许可审计完成。\n")
     compiler = subprocess.check_output([command[0], "--version"], text=True, encoding="utf-8", errors="replace")
     lock = {"schema": 1, "build_id": build_id, "native": native_manifest, "compiler": compiler.splitlines()[0],
             "bridge_command": [str(x) for x in command], "gdextension_header_sha256": sha256(SOURCE / "gdextension/gdextension_interface.h"),
             "godot": str(godot), "godot_sha256": sha256(godot), "pck_sha256": sha256(pck), "zip_sha256": sha256(archive),
-            "wad_included": False, "source_files": {str(p.relative_to(SOURCE)): sha256(p) for p in [*source_files, SOURCE / "gdextension/bridge_m1.c"]}}
+            "wad_included": False, "source_files": {str(p.relative_to(SOURCE)): sha256(p) for p in [*source_files, *extra_licenses, SOURCE / "gdextension/bridge_m1.c"]}}
     (output / "build_lock.json").write_text(json.dumps(lock, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{stage.upper()} 构建成功：{archive}，build_id={build_id}")
     return archive

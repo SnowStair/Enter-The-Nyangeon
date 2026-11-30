@@ -39,7 +39,7 @@ func handle_event(event: InputEvent) -> bool:
 		return true
 	return false
 
-func build_command(frame: Dictionary, camera: Camera3D, viewport_point: Vector2, pointer_valid: bool, jump_enabled: bool) -> Dictionary:
+func build_command(frame: Dictionary, camera: Camera3D, viewport_point: Vector2, pointer_valid: bool, jump_enabled: bool, display_target: Dictionary = {}) -> Dictionary:
 	if not frame.get("ok", false) or not frame.get("world_valid", false) or int(frame.get("gamestate", -1)) != 0:
 		clear()
 		return neutral_command()
@@ -50,7 +50,7 @@ func build_command(frame: Dictionary, camera: Camera3D, viewport_point: Vector2,
 		return neutral_command()
 	var angle := words[offset + 13]
 	if pointer_valid:
-		var aim := COORDINATES.aim_on_plane(camera, viewport_point, words[offset + 10], words[offset + 11], words[offset + 12])
+		var aim := COORDINATES.aim_at_world(display_target.world, words[offset + 10], words[offset + 11]) if display_target.get("ok", false) else COORDINATES.aim_on_plane(camera, viewport_point, words[offset + 10], words[offset + 11], words[offset + 12])
 		if aim.get("ok", false):
 			_target_bam = int(aim.target_bam)
 	var buttons := int(_mouse_attack or _held.has(KEY_CTRL)) | (int(_held.has(KEY_E)) << 1)

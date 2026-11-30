@@ -4,6 +4,10 @@ extends Node3D
 const FRACUNIT := 65536.0
 const SUBSECTOR_BIT := 0x80000000
 const EPSILON := 0.0001
+const READABILITY_STATE := preload("readability_state.gd")
+const WORLD_MATERIAL := preload("readability_world_material.gd")
+const MANUAL_DOORS := [1, 26, 27, 28, 31, 32, 33, 34, 117, 118]
+const TAGGED_DOORS := [2, 3, 4, 16, 29, 42, 46, 50, 61, 63, 75, 76, 86, 90, 99, 103, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 133, 134, 135, 136, 137]
 var bounds := Rect2()
 var geometry_points := PackedVector3Array()
 var diagnostics: Array = []
@@ -31,6 +35,58 @@ var _texture_translation := PackedInt64Array()
 var _flat_translation := PackedInt64Array()
 var height_bounds := Vector2()
 var height_changed := false
+var readability: RefCounted = READABILITY_STATE.new()
+var door_sectors: Dictionary = {}
+var explored_sectors := PackedByteArray()
+
+func set_exploration(seen: PackedByteArray) -> void:
+	if seen == explored_sectors:
+		return
+	explored_sectors = seen.duplicate()
+	for sector_id in _floor_nodes:
+		_floor_nodes[sector_id].visible = _sector_seen(sector_id)
+	for side_id in _wall_nodes:
+		for instance in _wall_nodes[side_id].values():
+			# 已消失的动态墙不能因发现新区域而重新出现。
+			instance.visible = instance.get_meta("has_span", false) and _side_seen(side_id)
+
+func _sector_seen(sector_id: int) -> bool:
+	return explored_sectors.is_empty() or (sector_id >= 0 and sector_id < explored_sectors.size() and explored_sectors[sector_id] != 0)
+
+func _side_seen(side_id: int) -> bool:
+	if _sector_seen(int(topology.sides[side_id][0])):
+		return true
+	var line: Array = topology.lines[int(_side_lines[side_id])]
+	var other := int(line[5 if _side_back[side_id] else 6])
+	return other != 65535 and _sector_seen(int(topology.sides[other][0]))
+
+func set_readability(enabled: bool, player_position: Vector3, toward_camera: Vector3, cutaway: bool = true) -> void:
+	readability.set_view(enabled, player_position, toward_camera, cutaway)
+
+static func door_sectors_from_map(map_data: Dictionary) -> Dictionary:
+	# 固定首次导出中的 special/tag；一次性动作清除 special 后仍保留门的显示边界。
+	var result: Dictionary = {}
+	var tags: Dictionary = {}
+	for line in map_data.lines:
+		var special := int(line[3])
+		if int(line[5]) != 65535 and int(line[6]) != 65535:
+			for side_id in [int(line[5]), int(line[6])]:
+				var sector_id := int(map_data.sides[side_id][0])
+				var sector: Array = map_data.sectors[sector_id]
+				# 读档可能已清除一次性 special；闭合的双面 sector 保守视作门。
+				if int(sector[1]) <= int(sector[0]):
+					result[sector_id] = true
+		if special in MANUAL_DOORS:
+			var back := int(line[6])
+			if back != 65535 and back >= 0 and back < map_data.sides.size():
+				result[int(map_data.sides[back][0])] = true
+		elif special in TAGGED_DOORS and int(line[4]) != 0:
+			tags[int(line[4])] = true
+	for sector_id in map_data.sectors.size():
+		var sector: Array = map_data.sectors[sector_id]
+		if int(sector[5]) in [10, 14] or tags.has(int(sector[6])):
+			result[sector_id] = true
+	return result
 
 func _error(message: String) -> Dictionary:
 	return {"ok": false, "stage": "world_view", "error": "E%dM%d: %s" % [int(topology.get("episode", 0)), int(topology.get("map", 0)), message]}
@@ -63,6 +119,9 @@ func clear_world() -> void:
 	_session_epoch = ""
 	_world_epoch = ""
 	height_changed = false
+	door_sectors.clear()
+	explored_sectors.clear()
+	set_readability(false, Vector3.ZERO, Vector3.ZERO)
 
 func build(map_data: Dictionary, frame: Dictionary, cache: RefCounted) -> Dictionary:
 	clear_world()
@@ -116,6 +175,7 @@ func build(map_data: Dictionary, frame: Dictionary, cache: RefCounted) -> Dictio
 					return _error("line %d 对侧 sector 越界" % i)
 				if other_sector != sector:
 					_sector_sides[other_sector].append(side_id)
+	door_sectors = door_sectors_from_map(topology)
 	var result := _build_floor_polygons()
 	if not result.ok:
 		return result
@@ -400,25 +460,19 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 	visible = true
 	return {"ok": true, "updated_surfaces": updated_surfaces, "floor_sectors": _floor_nodes.size(), "wall_sides": _wall_nodes.size(), "diagnostics": diagnostics}
 
-func _material(texture: Texture2D, light: int, sector_id: int, logical_texture: int = -1, two_faces: bool = false) -> StandardMaterial3D:
+func _material(texture: Texture2D, light: int, sector_id: int, logical_texture: int = -1, two_faces: bool = false) -> ShaderMaterial:
 	var key := "floor" if logical_texture < 0 else "%d:%d" % [logical_texture, int(two_faces)]
 	var sector_materials: Dictionary = _sector_materials[sector_id]
 	if sector_materials.has(key):
-		var existing: StandardMaterial3D = sector_materials[key]
+		var existing: ShaderMaterial = sector_materials[key]
 		if existing.albedo_texture != texture:
 			existing.albedo_texture = texture
 		return existing
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var material := WORLD_MATERIAL.new(readability.texture, logical_texture >= 0, two_faces)
 	material.albedo_texture = texture
 	# 首版 sector 线性明暗；不声称模拟原版距离 COLORMAP/brightmap。
 	var shade := clampf(float(light) / 255.0, 0.0, 1.0)
 	material.albedo_color = Color(shade, shade, shade)
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	material.texture_repeat = true
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	material.alpha_scissor_threshold = 0.5
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED if two_faces else BaseMaterial3D.CULL_BACK
 	sector_materials[key] = material
 	if logical_texture >= 0:
 		if not _texture_materials.has(logical_texture):
@@ -426,12 +480,22 @@ func _material(texture: Texture2D, light: int, sector_id: int, logical_texture: 
 		_texture_materials[logical_texture].append(material)
 	return material
 
-func _set_mesh(instance: MeshInstance3D, points: PackedVector3Array, uv: PackedVector2Array, indices: PackedInt32Array, material: Material) -> void:
+func _set_mesh(instance: MeshInstance3D, points: PackedVector3Array, uv: PackedVector2Array, indices: PackedInt32Array, material: Material, wall_normal: Vector3 = Vector3.ZERO, wall_data: Vector2 = Vector2.ZERO) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_INDEX] = indices
+	if wall_normal != Vector3.ZERO:
+		# 静态墙属性随四顶点上传，避免大图耗尽宿主的 instance uniform 容量。
+		var normals := PackedVector3Array()
+		normals.resize(points.size())
+		normals.fill(wall_normal)
+		var data := PackedVector2Array()
+		data.resize(points.size())
+		data.fill(wall_data)
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TEX_UV2] = data
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	instance.mesh = mesh
@@ -450,6 +514,7 @@ func _update_floor(sector_id: int) -> Dictionary:
 	var instance: MeshInstance3D = _floor_nodes.get(sector_id)
 	if instance != null:
 		# 平面拓扑在 world_epoch 内不变；高度只移动节点，灯光/动画只改材质。
+		instance.visible = _sector_seen(sector_id)
 		instance.position.y = float(_sectors[sector_offset]) / FRACUNIT
 		instance.material_override = _material(resource.texture, _sectors[sector_offset + 2], sector_id)
 		updated_surfaces += 1
@@ -488,6 +553,7 @@ func _update_floor(sector_id: int) -> Dictionary:
 		_floor_nodes[sector_id] = instance
 	instance.position.y = float(_sectors[sector_offset]) / FRACUNIT
 	_set_mesh(instance, points, uv, indices, _material(resource.texture, _sectors[sector_offset + 2], sector_id))
+	instance.visible = _sector_seen(sector_id)
 	return {"ok": true}
 
 func _update_side(side_id: int) -> Dictionary:
@@ -500,12 +566,14 @@ func _update_side(side_id: int) -> Dictionary:
 	for field in range(2, 5):
 		_depend(_texture_sides, _sides[side + field], side_id)
 	var other_id := int(line[5 if back else 6])
+	var protects_door := door_sectors.has(sector_id) or (other_id != 65535 and door_sectors.has(int(topology.sides[other_id][0])))
 	var front_floor := float(_sectors[sector]) / FRACUNIT
 	var front_ceiling := float(_sectors[sector + 1]) / FRACUNIT
 	var a := _vertices[int(line[1 if back else 0])]
 	var b := _vertices[int(line[0 if back else 1])]
 	var flags := _lines[line_id * 3]
 	var specs: Array = []
+	var has_height_edge := false
 	if other_id == 65535:
 		if _sides[side + 4] != 0:
 			specs.append({"kind": "middle", "texture": _sides[side + 4], "bottom": front_floor, "top": front_ceiling, "anchor": front_floor if flags & 16 else front_ceiling, "add_height": (flags & 16) != 0})
@@ -513,6 +581,7 @@ func _update_side(side_id: int) -> Dictionary:
 		var other := int(topology.sides[other_id][0]) * 9
 		var other_floor := float(_sectors[other]) / FRACUNIT
 		var other_ceiling := float(_sectors[other + 1]) / FRACUNIT
+		has_height_edge = other_floor - front_floor > 24.0 and other_floor <= front_ceiling
 		var both_sky: bool = _sectors[sector + 4] == current_frame.words[15] and _sectors[other + 4] == current_frame.words[15]
 		var wall_top := other_ceiling if both_sky else front_ceiling
 		if other_ceiling < wall_top and _sides[side + 2] != 0:
@@ -526,6 +595,7 @@ func _update_side(side_id: int) -> Dictionary:
 	var nodes: Dictionary = _wall_nodes.get(side_id, {})
 	for instance in nodes.values():
 		instance.visible = false
+		instance.set_meta("has_span", false)
 	for spec in specs:
 		if spec.top <= spec.bottom or a.distance_squared_to(b) <= EPSILON * EPSILON:
 			continue
@@ -550,16 +620,20 @@ func _update_side(side_id: int) -> Dictionary:
 		var v0 := (anchor - bottom) / height
 		var v1 := (anchor - top) / height
 		var instance: MeshInstance3D = nodes.get(spec.kind)
-		var geometry_key := PackedFloat64Array([bottom, top, anchor, width, height, float(_sides[side])])
+		# upper 包括已消耗 special 的门体/门楣，始终保留，避免把关门显示为通路。
+		var presentation_flags := int(protects_door or spec.kind == "upper") | (2 if spec.kind == "lower" and has_height_edge else 0)
+		var geometry_key := PackedFloat64Array([bottom, top, anchor, width, height, float(_sides[side]), float(presentation_flags)])
 		if instance == null:
 			instance = MeshInstance3D.new()
 			instance.name = "Wall_%d_%d_%s" % [line_id, side_id, spec.kind]
 			add_child(instance)
 			nodes[spec.kind] = instance
-		instance.visible = true
+		instance.set_meta("has_span", true)
+		instance.visible = _side_seen(side_id)
+		var normal := Vector3(-(b.y - a.y), 0.0, -(b.x - a.x)).normalized()
 		var material := _material(resource.texture, _sectors[sector + 2], sector_id, int(spec.texture), other_id == 65535)
 		if instance.get_meta("geometry_key", PackedFloat64Array()) != geometry_key:
-			_set_mesh(instance, PackedVector3Array([_world(a, bottom), _world(b, bottom), _world(b, top), _world(a, top)]), PackedVector2Array([Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1)]), PackedInt32Array([0, 2, 1, 0, 3, 2]), material)
+			_set_mesh(instance, PackedVector3Array([_world(a, bottom), _world(b, bottom), _world(b, top), _world(a, top)]), PackedVector2Array([Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1)]), PackedInt32Array([0, 2, 1, 0, 3, 2]), material, normal, Vector2(top, float(presentation_flags)))
 			instance.set_meta("geometry_key", geometry_key)
 		else:
 			instance.material_override = material

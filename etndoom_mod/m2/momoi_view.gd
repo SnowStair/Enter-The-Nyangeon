@@ -3,6 +3,7 @@ extends MeshInstance3D
 
 const PLAYER_PATH := "res://scenes/player/momoi/momoi.tscn"
 const HEIGHT := 56.0
+const MIN_READABLE_LIGHT := 128.0 / 255.0
 var frames: SpriteFrames
 var halo_texture: Texture2D
 var halo_transform := Transform2D.IDENTITY
@@ -14,6 +15,8 @@ var animation := "idle"
 var animation_start_tic := 0
 var flip_h := false
 var dead := false
+var readability_enabled := false
+var sector_light := 1.0
 
 func prepare() -> Dictionary:
 	var packed := load(PLAYER_PATH) as PackedScene
@@ -62,6 +65,7 @@ func sync(tic: int, moving: bool, is_dead: bool, screen_facing: float, light: fl
 		animation = next
 		animation_start_tic = tic
 	dead = is_dead
+	sector_light = clampf(light, 0.0, 1.0)
 	var index := 0 if dead else frame_at_tic(animation, maxi(tic - animation_start_tic, 0))
 	var key := "%s:%d:%s" % [animation, index, flip_h]
 	if key != current_key:
@@ -69,7 +73,15 @@ func sync(tic: int, moving: bool, is_dead: bool, screen_facing: float, light: fl
 		material.albedo_texture = textures[key]
 		mesh = frame_info[key].quad
 	# 没有专用死亡素材：固定 idle 并灰化，状态提示由流程界面承担。
-	material.albedo_color = Color(0.45, 0.45, 0.45) if dead else Color(light, light, light)
+	_update_shade()
+
+func set_readability_enabled(value: bool) -> void:
+	readability_enabled = value
+	_update_shade()
+
+func _update_shade() -> void:
+	var shade := maxf(sector_light, MIN_READABLE_LIGHT) if readability_enabled else sector_light
+	material.albedo_color = Color(0.45, 0.45, 0.45) if dead else Color(shade, shade, shade)
 
 func frame_at_tic(anim: String, elapsed_tics: int) -> int:
 	var count := frames.get_frame_count(anim)

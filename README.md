@@ -2,7 +2,9 @@
 
 当前开发目录：`E:\Enter-The-Nyangeon-ETNDoom`，分支 `Rev`。Mod 源码、构建依赖、资源目录与安装运行说明见 [etndoom_mod/README.md](etndoom_mod/README.md)。
 
-M1 迁移兼容检查已通过，人工验收仍未完成。`ETNDOOM/` 详细知识库、根目录 `AGENTS.md`、第三方 WAD、ETNDOOM 测试脚本/证据及构建产物仅本地保留，克隆不会自动取得这些文件。第三方资源统一放在 `etndoom_mod/wad/Third Party WAD/`，自制 `MAP01.wad` 继续随仓库保存。下方保留上游项目介绍。
+ETNDOOM 按 `0.1.0`、`0.2.0`、`0.3.0` 等版本目标协作，具体构建使用补丁版本号，详见 [版本命名约定](etndoom_mod/README.md#versioning--版本命名)。`0.1.0` 原内核范围已通过人工验收；当前俯视试玩版本为 `0.2.3`，本轮可读性、探索遮蔽与瞄准修复已获用户完成确认，完整俯视目标与长期性能验收仍单独跟进。
+
+`ETNDOOM/` 详细知识库、根目录 `AGENTS.md`、第三方 WAD、ETNDOOM 测试脚本/证据及构建产物仅本地保留，克隆不会自动取得这些文件。第三方资源统一放在 `etndoom_mod/wad/Third Party WAD/`，自制 `MAP01.wad` 与瞄准验证用 `MouseTest.wad` 随仓库保存。下方保留上游项目介绍。
 
 ---
 

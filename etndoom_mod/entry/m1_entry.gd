@@ -63,16 +63,16 @@ static func parse_arguments(args: PackedStringArray) -> Dictionary:
 	if result.skill < 1 or result.skill > 5 or result.episode < 1 or result.episode > 4 or result.map < 1 or result.map > 32:
 		result.error = "难度或起始地图超出范围"
 	if not result.enabled and seen.size() > 0 and result.error.is_empty():
-		result.error = "M1 参数需同时指定 --etndoom=m1"
+		result.error = "0.1.0 参数需同时指定 --etndoom=m1"
 	return result
 
 func _fail(stage: String, message: String) -> void:
 	failure = {"ok": false, "stage": stage, "error": message}
 	print("M1_FAILURE " + JSON.stringify(failure))
-	push_warning("[ETNDOOM M1] %s：%s" % [stage, message])
+	push_warning("[ETNDOOM 0.1.0] %s：%s" % [stage, message])
 	if not options.get("probe", false):
 		var dialog := AcceptDialog.new()
-		dialog.title = "ETNDOOM M1 启动失败"
+		dialog.title = "ETNDOOM 0.1.0 启动失败"
 		dialog.dialog_text = "%s\n%s" % [stage, message]
 		add_child(dialog)
 		dialog.popup_centered(Vector2i(600, 240))
@@ -92,7 +92,7 @@ func _bootstrap() -> void:
 		return
 	var files: Dictionary = manifest.files
 	if manifest.get("bridge_abi", 0) != 2 or manifest.get("core_abi", 0) != 2:
-		_fail("native_manifest", "M1 需要 ABI 2")
+		_fail("native_manifest", "0.1.0 需要 ABI 2")
 		return
 	var packed_identity_path := PREFIX + "build_identity.json"
 	var packed_identity = JSON.parse_string(FileAccess.get_file_as_string(packed_identity_path)) if FileAccess.file_exists(packed_identity_path) else null
@@ -163,7 +163,7 @@ func _create_reentry() -> void:
 	reenter.layer = 95
 	add_child(reenter)
 	var button := Button.new()
-	button.text = "进入 ETNDOOM M1（F9）"
+	button.text = "进入 ETNDOOM 0.1.0（F9）"
 	button.position = Vector2(12, 12)
 	button.pressed.connect(func(): start_session(options.resource, options.jump))
 	reenter.add_child(button)

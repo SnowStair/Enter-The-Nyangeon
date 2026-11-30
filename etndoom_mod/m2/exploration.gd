@@ -2,7 +2,7 @@ extends RefCounted
 ## SPDX-License-Identifier: GPL-2.0-or-later
 ## 基于 IsoDoom（joepadmiraal/isodoom）的 FogOfWar.cs 适配；许可文本随包保留。
 ## 来源：https://github.com/joepadmiraal/isodoom/blob/a61389758d296912eb224e37a7c0d53f4fa3f3a3/src/Render/FogOfWar.cs
-## 修改日期：2026-11-29。纯只读 M2 表现帧；独立探索集合，不写 ML_MAPPED；不通过边界自动发现对侧；
+## 修改日期：2026-11-29。纯只读 0.2.x 表现帧；独立探索集合，不写 ML_MAPPED；不通过边界自动发现对侧；
 ## 使用 double 地图坐标、迭代 BSP 与独立存档恢复。不作为攻击、AI 或通行视线。
 
 const FRACUNIT := 65536.0

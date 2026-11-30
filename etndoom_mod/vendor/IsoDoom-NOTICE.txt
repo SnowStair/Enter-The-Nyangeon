@@ -10,7 +10,7 @@ IsoDoom / 探索显示算法归属
 ETNDOOM 于 2026-11-29 将其 BSP 近到远遍历、360°角列遮挡与
 skip-list 算法适配为 m2/exploration.gd，采用 4096 角列。
 适配文件遵循 GPL-2.0-or-later，保留固定来源与修改说明。
-修改包括：只读 M2 表现帧、独立探索记忆、不写原生 ML_MAPPED、
+修改包括：只读 0.2.x 表现帧、独立探索记忆、不写原生 ML_MAPPED、
 仅发现可见 subsector 自身 sector、double 坐标、迭代遍历及生命周期验证。
 F8 / Tab 保留探索遮蔽，探索记忆由独立伴随文件恢复。
 此算法仅用于显示，不参与原生碰撞、攻击、AI 或 demo 命令。

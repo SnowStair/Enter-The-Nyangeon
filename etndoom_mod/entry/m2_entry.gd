@@ -74,10 +74,10 @@ static func parse_arguments(args: PackedStringArray) -> Dictionary:
 func _fail(stage: String, message: String) -> void:
 	failure = {"ok": false, "stage": stage, "error": message}
 	print("M2_FAILURE " + JSON.stringify(failure))
-	push_warning("[ETNDOOM M2] %s：%s" % [stage, message])
+	push_warning("[ETNDOOM 0.2.3] %s：%s" % [stage, message])
 	if not options.get("probe", false):
 		var dialog := AcceptDialog.new()
-		dialog.title = "ETNDOOM M2 启动失败"
+		dialog.title = "ETNDOOM 0.2.3 启动失败"
 		dialog.dialog_text = stage + "\n" + message
 		add_child(dialog)
 		dialog.popup_centered(Vector2i(600, 240))
@@ -97,7 +97,7 @@ func _bootstrap() -> void:
 		return
 	var files: Dictionary = manifest.files
 	if manifest.get("bridge_abi", 0) != 2 or manifest.get("core_abi", 0) != 2:
-		_fail("native_manifest", "M2 需要 ABI 2")
+		_fail("native_manifest", "0.2.x 需要 ABI 2")
 		return
 	var packed_identity_path := PREFIX + "build_identity.json"
 	var packed_identity = JSON.parse_string(FileAccess.get_file_as_string(packed_identity_path)) if FileAccess.file_exists(packed_identity_path) else null
@@ -173,7 +173,7 @@ func _create_reentry() -> void:
 	reenter.layer = 95
 	add_child(reenter)
 	var button := Button.new()
-	button.text = "进入 ETNDOOM M2（F9）"
+	button.text = "进入 ETNDOOM 0.2.3（F9）"
 	button.position = Vector2(12, 12)
 	button.pressed.connect(func(): start_session(options.resource))
 	reenter.add_child(button)
@@ -186,7 +186,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func start_session(resource: String = "fixture", _jump: bool = false) -> Dictionary:
 	if not ready_ok:
-		return {"ok": false, "error": "M2 入口尚未就绪"}
+		return {"ok": false, "error": "0.2.x 入口尚未就绪"}
 	var result: Dictionary
 	if options.mode == "live":
 		result = bridge.create_session(resource, options.jump, options.skill, options.episode, options.map)
@@ -201,7 +201,7 @@ func start_session(resource: String = "fixture", _jump: bool = false) -> Diction
 	var script = load(PREFIX + "m2/screen.gd")
 	if script == null or not script.can_instantiate():
 		bridge.close()
-		_fail("screen_script", "M2 俯视界面加载失败")
+		_fail("screen_script", "0.2.x 俯视界面加载失败")
 		return failure
 	reenter.hide()
 	previous_mouse = Input.mouse_mode

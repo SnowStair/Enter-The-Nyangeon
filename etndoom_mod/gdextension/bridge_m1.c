@@ -1,4 +1,4 @@
-/* ETNDOOM M1: Godot's C ABI only. Core globals live in a fresh DLL per session. */
+/* ETNDOOM 0.1.0+: Godot's C ABI only. Core globals live in a fresh DLL per session. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdint.h>
@@ -174,7 +174,7 @@ release_args:
     }
     if(id==BUILD_INFO && !b->core) {return_string(out,"{\"bridge_abi\":2,\"bridge_build\":\"" M1_BRIDGE_BUILD "\",\"core_loaded\":false}");return;}
     if(!b->core) {return_error(out,"state","无活动会话");return;}
-    if(id>=PRESENTATION_INFO && !b->presentation_info) {return_error(out,"capability","此会话未以 M2 能力创建");return;}
+    if(id>=PRESENTATION_INFO && !b->presentation_info) {return_error(out,"capability","此会话未以 0.2.x 表现/demo 能力创建");return;}
     if(id==PRESENTATION_INFO) {return_string(out,b->presentation_info());return;}
     if(id==DEMO_RESULT) {return_string(out,b->demo_result());return;}
     if(id==DEMO_CANCEL) {

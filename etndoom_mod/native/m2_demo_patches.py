@@ -1,4 +1,4 @@
-"""M2 库内 demo 边界与只读观测，独立参考仍走上游退出语义。"""
+"""0.2.x 库内 demo 边界与只读观测，独立参考仍走上游退出语义。"""
 
 
 def apply(dest, reference, replace):
@@ -6,7 +6,7 @@ def apply(dest, reference, replace):
     if reference:
         return
     main = doom / 'd_main.c'
-    replace(main, '\tD_DoomLoop ();  // never returns\n    }', '\tD_DoomLoop ();\n        return; /* M2: library demo initialization boundary. */\n    }', 2)
+    replace(main, '\tD_DoomLoop ();  // never returns\n    }', '\tD_DoomLoop ();\n        return; /* 0.2.0: library demo initialization boundary. */\n    }', 2)
     game = doom / 'g_game.c'
     replace(game, '#include "doomdef.h"', '#include "doomdef.h"\n#include "m2_demo.h"')
     replace(game, '    lumplength = W_LumpLength(lumpnum);', '    lumplength = W_LumpLength(lumpnum);\n    if (m2_demo_mode()) m2_demo_validate_buffer(demobuffer, lumplength);')

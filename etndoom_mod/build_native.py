@@ -1,4 +1,4 @@
-"""从锁定源码构建 M1 内核与独立上游参考程序，不使用其它工作区。"""
+"""从锁定源码构建 0.1.0/0.2.x 共用内核与独立上游参考程序，不使用其它工作区。"""
 from __future__ import annotations
 import argparse, hashlib, importlib.util, json, shutil, subprocess, tarfile
 from pathlib import Path
@@ -30,7 +30,7 @@ def prepare_source(reference: bool, workspace: Path = NATIVE) -> Path:
         archive.extractall(dest, filter="data")
     main = dest / "src/doom/d_main.c"
     replace(dest / "src/i_sound.c", '#include "config.h"', '#include "config.h"\n#include "SDL.h"')
-    replace(dest / "src/i_sound.c", '    M_SetMusicPackDir();', '    /* M1 forbids external music-pack discovery. */\n    nomusicpacks = true;')
+    replace(dest / "src/i_sound.c", '    M_SetMusicPackDir();', '    /* The 0.1.0+ runtime forbids external music-pack discovery. */\n    nomusicpacks = true;')
     replace(dest / "src/i_video.c", '#include "config.h"', '#include "config.h"\n#include <math.h>')
     # 两端冻结同一配置/许可清单，不读取用户 Crispy 配置或额外资源。
     replace(main, '    M_LoadDefaults();', '    /* M0: deterministic isolated configuration; no user defaults. */\n    m0_apply_config();')

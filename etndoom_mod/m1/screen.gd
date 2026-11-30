@@ -88,7 +88,7 @@ func _ready() -> void:
 	column.add_child(status)
 	notice = Label.new()
 	notice.add_theme_font_size_override("font_size", 12)
-	notice.text = "M1 · " + entry.options.resource
+	notice.text = "0.1.0 · " + entry.options.resource
 	column.add_child(notice)
 	var hint := Label.new()
 	hint.text = "WASD 移动 · ←/→ 转向 · Ctrl/画面左键 开火 · E 使用 · 1–7 武器 · Space 跳跃"

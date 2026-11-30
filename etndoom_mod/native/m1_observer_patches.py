@@ -1,4 +1,4 @@
-"""M1 只读观察补丁；所有替换由主构建器校验锚点。"""
+"""0.1.0 只读观察补丁；所有替换由主构建器校验锚点。"""
 def apply(dest, reference, replace):
     doom = dest / "src/doom"
     for filename in ("p_tick.c", "p_setup.c", "p_telept.c", "p_mobj.c", "p_saveg.c"):
@@ -13,7 +13,7 @@ def apply(dest, reference, replace):
     replace(doom / "p_telept.c", "\t\tthing->momx = thing->momy = thing->momz = 0;", "\t\tthing->momx = thing->momy = thing->momz = 0;\n                m1_observer_teleport(thing);")
     with (doom / "r_data.c").open("a", encoding="utf-8") as f:
         f.write('''
-/* M1: export the resolved native texture composition, without a second WAD parser. */
+/* 0.1.0: export the resolved native texture composition, without a second WAD parser. */
 int M1_TextureInfo(int index, char name[9], int *width, int *height) {
     if(index<0 || index>=numtextures) return -1;
     memcpy(name,textures[index]->name,8); name[8]=0;

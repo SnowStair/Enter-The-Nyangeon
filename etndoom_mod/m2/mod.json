@@ -1,9 +1,9 @@
 {
   "id": "etndoom_m2",
-  "name": "ETNDOOM M2 俯视试玩",
+  "name": "ETNDOOM 0.2.3 俯视试玩",
   "version": "0.2.3",
   "author": "ETNDOOM",
-  "description": "M2 俯视试玩与双 HUD，提供探索区域遮蔽、局部剖切、高差提示和自然遮挡对照；使用 --etndoom=m2 启动。",
+  "description": "0.2.3 俯视试玩与双 HUD，提供探索区域遮蔽、局部剖切、高差提示和自然遮挡对照；使用 --etndoom=m2 启动。",
   "api_version": 1,
   "game_version": "v0.5.3.2",
   "entry": "res://mods/etndoom_m2/entry/m2_entry.gd"

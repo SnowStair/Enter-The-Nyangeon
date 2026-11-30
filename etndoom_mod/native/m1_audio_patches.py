@@ -1,8 +1,8 @@
-"""M1 上游音频接入：保留选声/OPL语义，补观测与可卸载生命周期。"""
+"""0.1.0 上游音频接入：保留选声/OPL语义，补观测与可卸载生命周期。"""
 def apply(dest, reference, replace):
     if reference:
-        replace(dest / "src/doom/d_main.c", '        S_UpdateSounds (players[displayplayer].mo);// move positional sounds', '        /* M1: serviced once per tic before the independent trace snapshot. */')
-        replace(dest / "src/doom/d_main.c", '        if ((wipe = D_Display ()))', '        if ((wipe = false)) /* M1: per-tic observer already rendered. */')
+        replace(dest / "src/doom/d_main.c", '        S_UpdateSounds (players[displayplayer].mo);// move positional sounds', '        /* 0.1.0: serviced once per tic before the independent trace snapshot. */')
+        replace(dest / "src/doom/d_main.c", '        if ((wipe = D_Display ()))', '        if ((wipe = false)) /* 0.1.0: per-tic observer already rendered. */')
     # E3's ending formerly fired a pistol from its drawer. Keep the six native
     # sound cues on the same canonical tics, independent of framebuffer reads.
     finale = dest / "src/doom/f_finale.c"
@@ -20,8 +20,8 @@ def apply(dest, reference, replace):
     }
 ''', '')
     # Machine environment must not silently change the frozen OPL backend.
-    replace(dest / "opl/opl.c", '    driver_name = getenv("OPL_DRIVER");', '    driver_name = "SDL"; /* M1: fixed software synthesizer. */')
-    replace(dest / "src/i_oplmusic.c", '    dmxoption = getenv("DMXOPTION");', '    dmxoption = ""; /* M1: frozen OPL2 configuration. */')
+    replace(dest / "opl/opl.c", '    driver_name = getenv("OPL_DRIVER");', '    driver_name = "SDL"; /* 0.1.0: fixed software synthesizer. */')
+    replace(dest / "src/i_oplmusic.c", '    dmxoption = getenv("DMXOPTION");', '    dmxoption = ""; /* 0.1.0: frozen OPL2 configuration. */')
     replace(dest / "src/i_oplmusic.c", '#include "m_misc.h"', '#include "m_misc.h"\nextern const char *m0_config_dir(void);')
     replace(dest / "src/i_oplmusic.c", '    filename = M_TempFile("doom.mid");', '    filename = M_StringJoin(m0_config_dir(), "/.m1-music.mid", NULL);')
     sound = dest / "src/doom/s_sound.c"
@@ -55,7 +55,7 @@ def apply(dest, reference, replace):
 \t\tswitch(buttonlist[i].where)''')
     replace(special, 'S_StartSoundOnce(buttonlist[i].soundorg,sfx_swtchn);', 'if (m1_emit_button_sound) S_StartSound(buttonlist[i].soundorg,sfx_swtchn);')
     replace(special, 'S_StartSoundOnce(&buttonlist[i].soundorg,sfx_swtchn);', 'S_StartSound(&buttonlist[i].soundorg,sfx_swtchn);')
-    replace(special, '\t\tmemset(&buttonlist[i],0,sizeof(button_t));', '\t\t/* M1: clear expired slots after duplicate-origin inspection. */')
+    replace(special, '\t\tmemset(&buttonlist[i],0,sizeof(button_t));', '\t\t/* 0.1.0: clear expired slots after duplicate-origin inspection. */')
     replace(special, '    // [crispy] Snow\n', '''    for (i = 0; i < maxbuttons; i++)
         if (!buttonlist[i].btimer)
             memset(&buttonlist[i], 0, sizeof(button_t));

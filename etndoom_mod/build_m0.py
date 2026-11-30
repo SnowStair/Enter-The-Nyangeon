@@ -38,7 +38,7 @@ def build(godot=GODOT, output=None, native_dir=None, build_id=None):
     for path in binaries:
         if not path.is_file():
             raise FileNotFoundError(f"缺少已编译内核/依赖：{path}；请先运行 build_native.py")
-    # M1 now owns native/build/bin. Never label an ABI 2 core as ABI 1 merely
+    # The 0.1.0+ runtime now owns native/build/bin. Never label an ABI 2 core as ABI 1 merely
     # because the historical packaging entry was used. Probe in a child so no
     # DLL remains resident in this build process; no game session is created.
     probe = subprocess.run([sys.executable, "-c",
@@ -50,7 +50,7 @@ def build(godot=GODOT, output=None, native_dir=None, build_id=None):
         raise RuntimeError("不能核验 M0 内核 ABI：" + probe.stderr.strip())
     info = json.loads(probe.stdout.strip())
     if info.get("abi") != 1:
-        raise RuntimeError("M0 构建仅接受 ABI 1 内核，实际 ABI=%s。当前 build_native.py 生成 M1；请使用 build_m1.py，或通过 --native-dir 指向已验收的 M0 原生目录。未改写旧 M0 产物。" % info.get("abi"))
+        raise RuntimeError("M0 构建仅接受 ABI 1 内核，实际 ABI=%s。当前 build_native.py 生成 0.1.0/0.2.x 共用内核；请使用 build_m1.py，或通过 --native-dir 指向已验收的 M0 原生目录。未改写旧 M0 产物。" % info.get("abi"))
     identity = hashlib.sha256()
     for path in [SOURCE / "gdextension/bridge.c", SOURCE / "gdextension/gdextension_interface.h", SOURCE / "entry/m0_entry.gd", *sorted((SOURCE / "m0").glob("*.gd")), *binaries]:
         identity.update(path.read_bytes())

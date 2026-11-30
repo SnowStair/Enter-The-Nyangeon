@@ -152,13 +152,13 @@ func _valid_command(cmd: Dictionary, target: int, sequence: int) -> String:
 	if cmd.session_epoch != session_epoch or cmd.world_epoch != world_epoch:
 		return "旧会话或世界代次"
 	if cmd.player_slot != 0:
-		return "M1 只支持单人 player_slot=0"
+		return "0.1.0 运行时只支持单人 player_slot=0"
 	if cmd.target_tic != target:
 		return "target_tic 必须连续：预期 %d，实际 %d" % [target, cmd.target_tic]
 	if cmd.sequence <= sequence:
 		return "sequence 重复或倒退"
 	if abs(cmd.forward_move) > 50 or abs(cmd.side_move) > 50 or cmd.angle_turn < -32768 or cmd.angle_turn > 32767 or cmd.buttons < 0 or cmd.buttons > 127 or cmd.arti not in [0, 128]:
-		return "ticcmd 字段超出 M1 范围"
+		return "ticcmd 字段超出 0.1.0 运行时范围"
 	if cmd.arti != 0 and not jump_enabled:
 		return "原规则配置未启用跳跃"
 	return ""

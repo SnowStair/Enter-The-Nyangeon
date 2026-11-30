@@ -1,6 +1,6 @@
 {
   "id": "etndoom_m1",
-  "name": "ETNDOOM M1",
+  "name": "ETNDOOM 0.1.0",
   "version": "0.1.0",
   "author": "ETNDOOM",
   "description": "Crispy Doom 单人运行时：流程、存档、音频与完整数据；使用 --etndoom=m1 启动。",

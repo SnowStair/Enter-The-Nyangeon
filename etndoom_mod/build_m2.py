@@ -1,4 +1,4 @@
-"""构建 M2 俯视试玩与 demo 对照包，复用 ABI 2 打包与完整性检查。"""
+"""构建 0.2.x 俯视试玩与 demo 对照包，复用 ABI 2 打包与完整性检查。"""
 import argparse
 from pathlib import Path
 from build_m1 import GODOT, build as build_stage

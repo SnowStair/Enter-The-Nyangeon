@@ -202,6 +202,7 @@ int m1_save_slot(int slot,char *error,unsigned cap){
     if(gamestate!=GS_LEVEL||gameaction!=ga_nothing||!players[consoleplayer].mo||players[consoleplayer].playerstate!=PST_LIVE||players[consoleplayer].health<=0){snprintf(error,cap,"SAVE_STATE_NOT_ALLOWED");return -1;}
     supp=capture(&sn,error,cap);if(!supp)return -1;
     save_stream=M_fopen(raw,"wb");if(!save_stream){snprintf(error,cap,"SAVE_WRITE_FAILED");goto end;}
+    /* 历史存档说明保留原字节；0.1.0 与 0.2.x 共用此格式，不作版本显示。 */
     savegame_error=false;P_WriteSaveGameHeader("ETNDOOM M1");P_ArchivePlayers();P_ArchiveWorld();P_ArchiveThinkers();P_ArchiveSpecials();P_WriteSaveGameEOF();P_WriteExtendedSaveGameData();
     ok=!ferror(save_stream);if(fclose(save_stream))ok=0;save_stream=NULL;if(!ok){snprintf(error,cap,"SAVE_WRITE_FAILED");goto end;}
     payload=read_file(raw,&pn);if(!payload||pn+sn+sizeof(h)>SAVE_MAX){snprintf(error,cap,"SAVE_CAPACITY");ok=0;goto end;}

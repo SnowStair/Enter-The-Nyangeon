@@ -1,4 +1,4 @@
-/* GPL-2.0-or-later. Read-only, bounded M2 presentation projection. */
+/* GPL-2.0-or-later. Read-only, bounded 0.2.x presentation projection. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

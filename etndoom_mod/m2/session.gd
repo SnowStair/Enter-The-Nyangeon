@@ -1,7 +1,7 @@
 extends "../m1/session.gd"
 
 const MOUSE_TEST := "E:/Enter-The-Nyangeon-ETNDoom/etndoom_mod/wad/MouseTest.wad"
-# M1 的身份、控制、事件 ack 与资源服务保持一份实现。
+# 0.1.0 的身份、控制、事件 ack 与资源服务保持一份实现。
 var demo_mode := "live"
 var capabilities: Dictionary = {}
 var cached_demo_result: Dictionary = {}
@@ -21,7 +21,7 @@ func _begin_session(resource: String, jump: bool, _capture_snapshot: bool = true
 
 func check_capabilities() -> Dictionary:
 	if native == null or not native.has_method("probe_m2_core"):
-		return _error("capability", "驻留桥接缺少 M2 能力；请退出并安装匹配构建")
+		return _error("capability", "驻留桥接缺少 0.2.x 表现/demo 能力；请退出并安装匹配构建")
 	if running:
 		return capabilities
 	capabilities = _decode(native.call("probe_m2_core", core_path))

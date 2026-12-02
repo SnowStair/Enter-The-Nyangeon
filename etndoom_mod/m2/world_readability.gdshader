@@ -4,6 +4,8 @@ render_mode unshaded, cull_disabled, depth_draw_opaque;
 uniform sampler2D albedo_texture : source_color, filter_nearest_mipmap, repeat_enable;
 uniform vec4 albedo_tint : source_color = vec4(1.0);
 uniform sampler2D view_state : filter_nearest, repeat_disable;
+uniform sampler2D lighting_state : hint_default_black, filter_nearest, repeat_disable;
+uniform float sector_light = 1.0;
 uniform bool is_wall = false;
 uniform bool two_faces = false;
 
@@ -57,5 +59,15 @@ void fragment() {
 			color *= 0.45;
 		}
 	}
-	ALBEDO = color * albedo_tint.rgb;
+	vec3 tint = albedo_tint.rgb;
+	float extra = texelFetch(lighting_state, ivec2(0, 0), 0).r;
+	if (extra != 0.0) {
+		float shade = clamp(sector_light + extra * (16.0 / 255.0), 0.0, 1.0);
+		// 与 source_color 的既有 RGB 乘色一致；无额外照明时直接保留原 tint。
+		if (!OUTPUT_IS_SRGB) {
+			shade = shade <= 0.04045 ? shade / 12.92 : pow((shade + 0.055) / 1.055, 2.4);
+		}
+		tint = vec3(shade);
+	}
+	ALBEDO = color * tint;
 }

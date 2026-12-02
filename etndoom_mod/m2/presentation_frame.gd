@@ -1,7 +1,7 @@
 extends RefCounted
 
 const MAGIC := 0x3246504d
-const SCHEMA := 1
+const SCHEMA := 2
 const HEADER_BYTES := 320
 const MAX_BYTES := 64 * 1024 * 1024
 const SECTION_NAMES := ["player", "entities", "sectors", "sides", "lines", "texture_translation", "flat_translation", "flow"]
@@ -26,6 +26,12 @@ static func validate_capabilities(info: Dictionary) -> Dictionary:
 			return _error("表现 section 布局不匹配：" + SECTION_NAMES[i])
 	if int(info.get("demo_schema", 0)) != 1 or info.get("demo_modes", []) != ["playdemo", "timedemo"]:
 		return _error("demo 能力版本不匹配")
+	var player_fields = info.get("player_fields", {})
+	var lighting = info.get("lighting", {})
+	if not player_fields is Dictionary or int(player_fields.get("extralight", -1)) != 41 or int(player_fields.get("effective_extralight", -1)) != 42:
+		return _error("玩家照明字段布局不匹配")
+	if not lighting is Dictionary or int(lighting.get("lightlevel_per_step", 0)) != 16 or lighting.get("effective_extralight", "") != "weapon_flash_gated_plus_accessibility":
+		return _error("原生照明能力不匹配")
 	return {"ok": true}
 
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -56,4 +62,12 @@ static func decode(data: PackedByteArray) -> Dictionary:
 		cursor += count * stride
 	if cursor != data.size():
 		return _error("表现帧存在未声明的尾部字节")
-	return {"ok": true, "data": data, "words": words, "sections": sections, "core_world_epoch": str(words[4]), "tic": words[5], "leveltime": words[6], "world_valid": bool(words[7]), "gamestate": words[8], "host_paused": bool(words[11]), "episode": words[12], "map": words[13], "palette_index": words[34]}
+	var player_offset: int = sections.player.word_offset
+	for i in range(43, 48):
+		if words[player_offset + i] != 0:
+			return _error("玩家保留字段必须为零")
+	var extralight: int = words[player_offset + 41]
+	var effective_extralight: int = words[player_offset + 42]
+	if (words[7] == 0 or words[player_offset] == 0) and (extralight != 0 or effective_extralight != 0):
+		return _error("无有效玩家时照明字段必须为零")
+	return {"ok": true, "data": data, "words": words, "sections": sections, "core_world_epoch": str(words[4]), "tic": words[5], "leveltime": words[6], "world_valid": bool(words[7]), "gamestate": words[8], "host_paused": bool(words[11]), "episode": words[12], "map": words[13], "palette_index": words[34], "extralight": extralight, "effective_extralight": effective_extralight}

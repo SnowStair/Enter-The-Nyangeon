@@ -9,6 +9,7 @@
 #include "r_state.h"
 #include "r_sky.h"
 #include "d_items.h"
+#include "a11y.h"
 extern int m0_is_active(void), M1_IntermissionStage(void), M2_PaletteIndex(void);
 extern int numtextures, numflats, skyflatnum, finalestage;
 extern unsigned int finalecount;
@@ -16,7 +17,7 @@ extern gameaction_t gameaction;
 static const char *error_text = "";
 const char *m2_presentation_error(void) { return error_text; }
 const char *m2_presentation_info(void) {
-    return "{\"ok\":true,\"schema\":1,\"abi\":2,\"byte_order\":\"little\",\"word_bytes\":8,\"header_bytes\":320,\"max_bytes\":67108864,\"magic\":843468877,\"demo_schema\":1,\"demo_modes\":[\"playdemo\",\"timedemo\"],\"sections\":["
+    return "{\"ok\":true,\"schema\":2,\"abi\":2,\"byte_order\":\"little\",\"word_bytes\":8,\"header_bytes\":320,\"max_bytes\":67108864,\"magic\":843468877,\"demo_schema\":1,\"demo_modes\":[\"playdemo\",\"timedemo\"],\"player_fields\":{\"extralight\":41,\"effective_extralight\":42},\"lighting\":{\"lightlevel_per_step\":16,\"effective_extralight\":\"weapon_flash_gated_plus_accessibility\"},\"sections\":["
       "{\"name\":\"player\",\"header_index\":18,\"stride_bytes\":384},"
       "{\"name\":\"entities\",\"header_index\":20,\"stride_bytes\":192},"
       "{\"name\":\"sectors\",\"header_index\":22,\"stride_bytes\":72},"
@@ -75,6 +76,10 @@ int m2_presentation_frame(uint8_t *out,int capacity) {
     player[26]=p->attackdown;player[27]=p->usedown;player[28]=p->viewheight;
     player[29]=p->killcount;player[30]=p->itemcount;player[31]=p->secretcount;
     for(i=0;i<NUMWEAPONS;i++)player[32+i]=weaponinfo[i].ammo;
+    /* Same native light steps as R_SetupFrame, without reading its potentially
+     * stale render globals when no world is active. Each step corresponds to
+     * 16 sector lightlevel units in both paletted lighting modes. */
+    if(mo){player[41]=p->extralight;player[42]=(int64_t)(a11y_weapon_flash?p->extralight:0)+a11y_extra_lighting;}
     words(out,&at,player,48);
     if(valid)for(th=thinkercap.next;th!=&thinkercap;th=th->next,order++)if(th->function.acp1==(actionf_p1)P_MobjThinker){
         mobj_t *m=(void*)th;

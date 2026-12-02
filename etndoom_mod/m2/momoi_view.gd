@@ -4,6 +4,7 @@ extends MeshInstance3D
 const PLAYER_PATH := "res://scenes/player/momoi/momoi.tscn"
 const HEIGHT := 56.0
 const MIN_READABLE_LIGHT := 128.0 / 255.0
+const LIGHTING := preload("lighting_state.gd")
 var frames: SpriteFrames
 var halo_texture: Texture2D
 var halo_transform := Transform2D.IDENTITY
@@ -17,6 +18,7 @@ var flip_h := false
 var dead := false
 var readability_enabled := false
 var sector_light := 1.0
+var extralight := 0
 
 func prepare() -> Dictionary:
 	var packed := load(PLAYER_PATH) as PackedScene
@@ -57,7 +59,7 @@ func prepare() -> Dictionary:
 					return result
 	return {"ok": true, "body_height": HEIGHT, "frames": textures.size(), "death_art": false}
 
-func sync(tic: int, moving: bool, is_dead: bool, screen_facing: float, light: float = 1.0) -> void:
+func sync(tic: int, moving: bool, is_dead: bool, screen_facing: float, light: float = 1.0, extra: int = 0) -> void:
 	if absf(screen_facing) > 0.05:
 		flip_h = screen_facing < 0.0
 	var next := "run" if moving and not is_dead else "idle"
@@ -66,6 +68,7 @@ func sync(tic: int, moving: bool, is_dead: bool, screen_facing: float, light: fl
 		animation_start_tic = tic
 	dead = is_dead
 	sector_light = clampf(light, 0.0, 1.0)
+	extralight = extra
 	var index := 0 if dead else frame_at_tic(animation, maxi(tic - animation_start_tic, 0))
 	var key := "%s:%d:%s" % [animation, index, flip_h]
 	if key != current_key:
@@ -80,7 +83,9 @@ func set_readability_enabled(value: bool) -> void:
 	_update_shade()
 
 func _update_shade() -> void:
-	var shade := maxf(sector_light, MIN_READABLE_LIGHT) if readability_enabled else sector_light
+	var shade := LIGHTING.brightness(sector_light * 255.0, extralight)
+	if readability_enabled:
+		shade = maxf(shade, MIN_READABLE_LIGHT)
 	material.albedo_color = Color(0.45, 0.45, 0.45) if dead else Color(shade, shade, shade)
 
 func frame_at_tic(anim: String, elapsed_tics: int) -> int:

@@ -368,6 +368,7 @@ func _refresh_presentation() -> bool:
 		if not updated.get("ok", false):
 			_fail(updated)
 			return false
+	world.set_lighting_extralight(int(frame.effective_extralight))
 	world.visible = frame.world_valid
 	entities.visible = frame.world_valid
 	timings.world_usec = Time.get_ticks_usec() - world_start

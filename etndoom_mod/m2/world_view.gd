@@ -5,6 +5,7 @@ const FRACUNIT := 65536.0
 const SUBSECTOR_BIT := 0x80000000
 const EPSILON := 0.0001
 const READABILITY_STATE := preload("readability_state.gd")
+const LIGHTING_STATE := preload("lighting_state.gd")
 const WORLD_MATERIAL := preload("readability_world_material.gd")
 const MANUAL_DOORS := [1, 26, 27, 28, 31, 32, 33, 34, 117, 118]
 const TAGGED_DOORS := [2, 3, 4, 16, 29, 42, 46, 50, 61, 63, 75, 76, 86, 90, 99, 103, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 133, 134, 135, 136, 137]
@@ -36,6 +37,7 @@ var _flat_translation := PackedInt64Array()
 var height_bounds := Vector2()
 var height_changed := false
 var readability: RefCounted = READABILITY_STATE.new()
+var lighting: RefCounted = LIGHTING_STATE.new()
 var door_sectors: Dictionary = {}
 var explored_sectors := PackedByteArray()
 
@@ -62,6 +64,9 @@ func _side_seen(side_id: int) -> bool:
 
 func set_readability(enabled: bool, player_position: Vector3, toward_camera: Vector3, cutaway: bool = true) -> void:
 	readability.set_view(enabled, player_position, toward_camera, cutaway)
+
+func set_lighting_extralight(value: int) -> void:
+	lighting.set_extralight(value)
 
 static func door_sectors_from_map(map_data: Dictionary) -> Dictionary:
 	# 固定首次导出中的 special/tag；一次性动作清除 special 后仍保留门的显示边界。
@@ -122,6 +127,7 @@ func clear_world() -> void:
 	door_sectors.clear()
 	explored_sectors.clear()
 	set_readability(false, Vector3.ZERO, Vector3.ZERO)
+	set_lighting_extralight(0)
 
 func build(map_data: Dictionary, frame: Dictionary, cache: RefCounted) -> Dictionary:
 	clear_world()
@@ -354,6 +360,7 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 	if not frame.get("world_valid", false):
 		visible = false
 		current_frame = {}
+		set_lighting_extralight(0)
 		return {"ok": true, "world_valid": false}
 	for key in ["sectors", "sides", "lines"]:
 		if int(frame.sections[key].count) != topology[key].size():
@@ -468,7 +475,7 @@ func _material(texture: Texture2D, light: int, sector_id: int, logical_texture: 
 		if existing.albedo_texture != texture:
 			existing.albedo_texture = texture
 		return existing
-	var material := WORLD_MATERIAL.new(readability.texture, logical_texture >= 0, two_faces)
+	var material := WORLD_MATERIAL.new(readability.texture, logical_texture >= 0, two_faces, lighting.texture)
 	material.albedo_texture = texture
 	# 首版 sector 线性明暗；不声称模拟原版距离 COLORMAP/brightmap。
 	var shade := clampf(float(light) / 255.0, 0.0, 1.0)

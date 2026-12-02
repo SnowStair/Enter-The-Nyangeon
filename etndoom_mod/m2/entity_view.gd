@@ -3,6 +3,7 @@ extends Node3D
 
 const MOMOI := preload("momoi_view.gd")
 const COORDINATES := preload("coordinates.gd")
+const LIGHTING := preload("lighting_state.gd")
 const ANGLE_MASK := 0xffffffff
 const FF_FRAMEMASK := 0x7fff
 const FF_FULLBRIGHT := 0x8000
@@ -23,6 +24,7 @@ class EntityRecord extends RefCounted:
 	var raw_frame := -1
 	var flags := -1
 	var light := -1
+	var extralight := 0
 	var seen := -1
 	var visual_key := ""
 	var patch_key := -1
@@ -161,6 +163,7 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 	var sector_base := int(sectors.word_offset)
 	var sector_stride := int(sectors.stride_words)
 	var sector_count := int(sectors.count)
+	var extralight := int(frame.get("effective_extralight", 0))
 	_serial += 1
 	_interpolated.clear()
 	_ordered.resize(count)
@@ -181,7 +184,7 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 			light = clampi(words[sector_base + sector * sector_stride + 2], 0, 255)
 		# 批量整数数组在引擎侧比较；跳过不参与显示的 state/tics 计时字段。
 		# 仍逐 ID 验证整张表，变化的运动/帧/flag/sector 不会被摘要碰撞漏掉。
-		if not created and id != player_id and (continuous or repeated) and not record.moving and record.previous_angle == record.angle and record.observation == observation and light == record.light and not teleports.has(id):
+		if not created and id != player_id and (continuous or repeated) and not record.moving and record.previous_angle == record.angle and record.observation == observation and light == record.light and extralight == record.extralight and not teleports.has(id):
 			record.seen = _serial
 			_ordered[index] = record
 			_sync_exploration(record, sector)
@@ -243,12 +246,12 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 			var radians := float(angle) / 4294967296.0 * TAU
 			var facing := Vector3(cos(radians), 0.0, -sin(radians)).dot(camera.global_basis.x)
 			var moved: bool = record.previous.distance_squared_to(record.current) > 0.000001
-			momoi.sync(tic, moved or words[offset + 8] != 0 or words[offset + 9] != 0, words[player_offset + 1] <= 0 or words[player_offset + 6] == 1, facing, float(light) / 255.0)
+			momoi.sync(tic, moved or words[offset + 8] != 0 or words[offset + 9] != 0, words[player_offset + 1] <= 0 or words[player_offset + 6] == 1, facing, float(light) / 255.0, extralight)
 			momoi.visible = true
 			momoi.rotation.y = _billboard_yaw
 		else:
-			if sprite != record.sprite or raw_frame != record.raw_frame or flags != record.flags or light != record.light:
-				var visual := _update_sprite(record, words, offset, light, _view_angle)
+			if sprite != record.sprite or raw_frame != record.raw_frame or flags != record.flags or light != record.light or extralight != record.extralight:
+				var visual := _update_sprite(record, words, offset, light, _view_angle, extralight)
 				if not visual.get("ok", false):
 					return visual
 			elif (changed_angle or was_turning) and record.previous_angle == record.angle and record.shown:
@@ -284,7 +287,7 @@ func _create_sprite(id: int) -> MeshInstance3D:
 	add_child(node)
 	return node
 
-func _update_sprite(record: EntityRecord, words: PackedInt64Array, offset: int, light: int, view_angle: int) -> Dictionary:
+func _update_sprite(record: EntityRecord, words: PackedInt64Array, offset: int, light: int, view_angle: int, extralight: int = 0) -> Dictionary:
 	var sprite := words[offset + 16]
 	var raw_frame := words[offset + 17]
 	var frame_index := raw_frame & FF_FRAMEMASK
@@ -294,6 +297,7 @@ func _update_sprite(record: EntityRecord, words: PackedInt64Array, offset: int, 
 	record.raw_frame = raw_frame
 	record.flags = flags & (MF_NOSECTOR | MF_SHADOW)
 	record.light = light
+	record.extralight = extralight
 	var node: MeshInstance3D = record.node
 	# NOSECTOR 的 mobj 不参与原生 sector sprite 绘制；保留注册身份但隐藏。
 	if (flags & MF_NOSECTOR) != 0:
@@ -321,7 +325,7 @@ func _update_sprite(record: EntityRecord, words: PackedInt64Array, offset: int, 
 	if not selected.get("ok", false):
 		return selected
 	var material := node.material_override as StandardMaterial3D
-	var shade := 1.0 if (raw_frame & FF_FULLBRIGHT) != 0 else float(light) / 255.0
+	var shade := 1.0 if (raw_frame & FF_FULLBRIGHT) != 0 else LIGHTING.brightness(light, extralight)
 	if (flags & MF_SHADOW) != 0:
 		# 模拟低可见度轮廓，不声称精确复刻原生屏幕空间 fuzz。
 		shade *= 0.35

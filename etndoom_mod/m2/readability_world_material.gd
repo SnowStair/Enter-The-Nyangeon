@@ -11,9 +11,11 @@ var albedo_color := Color.WHITE:
 	set(value):
 		albedo_color = value
 		set_shader_parameter("albedo_tint", value)
+		set_shader_parameter("sector_light", value.r)
 
-func _init(state_texture: Texture2D = null, wall: bool = false, two_faces: bool = false) -> void:
+func _init(state_texture: Texture2D = null, wall: bool = false, two_faces: bool = false, lighting_texture: Texture2D = null) -> void:
 	shader = WORLD_SHADER
 	set_shader_parameter("view_state", state_texture)
+	set_shader_parameter("lighting_state", lighting_texture)
 	set_shader_parameter("is_wall", wall)
 	set_shader_parameter("two_faces", two_faces)

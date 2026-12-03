@@ -68,6 +68,12 @@ func set_readability(enabled: bool, player_position: Vector3, toward_camera: Vec
 func set_lighting_extralight(value: int) -> void:
 	lighting.set_extralight(value)
 
+func set_lighting_player(position: Vector3) -> void:
+	if current_frame.is_empty() or current_frame.words[int(current_frame.sections.player.word_offset)] == 0:
+		lighting.reset()
+	else:
+		lighting.set_player(position)
+
 static func door_sectors_from_map(map_data: Dictionary) -> Dictionary:
 	# 固定首次导出中的 special/tag；一次性动作清除 special 后仍保留门的显示边界。
 	var result: Dictionary = {}
@@ -127,7 +133,7 @@ func clear_world() -> void:
 	door_sectors.clear()
 	explored_sectors.clear()
 	set_readability(false, Vector3.ZERO, Vector3.ZERO)
-	set_lighting_extralight(0)
+	lighting.reset()
 
 func build(map_data: Dictionary, frame: Dictionary, cache: RefCounted) -> Dictionary:
 	clear_world()
@@ -360,7 +366,7 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 	if not frame.get("world_valid", false):
 		visible = false
 		current_frame = {}
-		set_lighting_extralight(0)
+		lighting.reset()
 		return {"ok": true, "world_valid": false}
 	for key in ["sectors", "sides", "lines"]:
 		if int(frame.sections[key].count) != topology[key].size():
@@ -417,7 +423,7 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 					if not decoded.get("ok", false):
 						return decoded
 					for material in _texture_materials[i]:
-						material.albedo_texture = decoded.texture
+						material.set_surface(decoded)
 						updated_surfaces += 1
 			else:
 				for consumer in _texture_sides[i]:
@@ -430,7 +436,7 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 				return decoded
 			for consumer in _flat_sectors[i]:
 				if sectors[int(consumer) * 9 + 3] == i and _floor_nodes.has(consumer):
-					_floor_nodes[consumer].material_override.albedo_texture = decoded.texture
+					_floor_nodes[consumer].material_override.set_surface(decoded)
 					updated_surfaces += 1
 	_sectors = sectors
 	_sides = sides
@@ -467,17 +473,15 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 	visible = true
 	return {"ok": true, "updated_surfaces": updated_surfaces, "floor_sectors": _floor_nodes.size(), "wall_sides": _wall_nodes.size(), "diagnostics": diagnostics}
 
-func _material(texture: Texture2D, light: int, sector_id: int, logical_texture: int = -1, two_faces: bool = false) -> ShaderMaterial:
+func _material(decoded: Dictionary, light: int, sector_id: int, logical_texture: int = -1, two_faces: bool = false) -> ShaderMaterial:
 	var key := "floor" if logical_texture < 0 else "%d:%d" % [logical_texture, int(two_faces)]
 	var sector_materials: Dictionary = _sector_materials[sector_id]
 	if sector_materials.has(key):
 		var existing: ShaderMaterial = sector_materials[key]
-		if existing.albedo_texture != texture:
-			existing.albedo_texture = texture
+		existing.set_surface(decoded)
 		return existing
 	var material := WORLD_MATERIAL.new(readability.texture, logical_texture >= 0, two_faces, lighting.texture)
-	material.albedo_texture = texture
-	# 首版 sector 线性明暗；不声称模拟原版距离 COLORMAP/brightmap。
+	material.set_surface(decoded)
 	var shade := clampf(float(light) / 255.0, 0.0, 1.0)
 	material.albedo_color = Color(shade, shade, shade)
 	sector_materials[key] = material
@@ -523,7 +527,7 @@ func _update_floor(sector_id: int) -> Dictionary:
 		# 平面拓扑在 world_epoch 内不变；高度只移动节点，灯光/动画只改材质。
 		instance.visible = _sector_seen(sector_id)
 		instance.position.y = float(_sectors[sector_offset]) / FRACUNIT
-		instance.material_override = _material(resource.texture, _sectors[sector_offset + 2], sector_id)
+		instance.material_override = _material(resource, _sectors[sector_offset + 2], sector_id)
 		updated_surfaces += 1
 		return {"ok": true}
 	var points := PackedVector3Array()
@@ -559,7 +563,7 @@ func _update_floor(sector_id: int) -> Dictionary:
 		add_child(instance)
 		_floor_nodes[sector_id] = instance
 	instance.position.y = float(_sectors[sector_offset]) / FRACUNIT
-	_set_mesh(instance, points, uv, indices, _material(resource.texture, _sectors[sector_offset + 2], sector_id))
+	_set_mesh(instance, points, uv, indices, _material(resource, _sectors[sector_offset + 2], sector_id))
 	instance.visible = _sector_seen(sector_id)
 	return {"ok": true}
 
@@ -638,7 +642,7 @@ func _update_side(side_id: int) -> Dictionary:
 		instance.set_meta("has_span", true)
 		instance.visible = _side_seen(side_id)
 		var normal := Vector3(-(b.y - a.y), 0.0, -(b.x - a.x)).normalized()
-		var material := _material(resource.texture, _sectors[sector + 2], sector_id, int(spec.texture), other_id == 65535)
+		var material := _material(resource, _sectors[sector + 2], sector_id, int(spec.texture), other_id == 65535)
 		if instance.get_meta("geometry_key", PackedFloat64Array()) != geometry_key:
 			_set_mesh(instance, PackedVector3Array([_world(a, bottom), _world(b, bottom), _world(b, top), _world(a, top)]), PackedVector2Array([Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1)]), PackedInt32Array([0, 2, 1, 0, 3, 2]), material, normal, Vector2(top, float(presentation_flags)))
 			instance.set_meta("geometry_key", geometry_key)

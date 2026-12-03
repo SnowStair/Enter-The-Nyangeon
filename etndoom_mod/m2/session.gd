@@ -1,6 +1,10 @@
 extends "../m1/session.gd"
 
 const MOUSE_TEST := "E:/Enter-The-Nyangeon-ETNDoom/etndoom_mod/wad/MouseTest.wad"
+const TEST_MAPS := {
+	"mousetest": MOUSE_TEST,
+	"lighttest": "E:/Enter-The-Nyangeon-ETNDoom/etndoom_mod/wad/LightTest.wad",
+}
 # 0.1.0 的身份、控制、事件 ack 与资源服务保持一份实现。
 var demo_mode := "live"
 var capabilities: Dictionary = {}
@@ -42,12 +46,12 @@ func create_session(resource: String = "fixture", jump: bool = false, skill: int
 	if not checked.get("ok", false):
 		return checked
 	demo_mode = "live"
-	if resource == "mousetest":
+	if TEST_MAPS.has(resource):
 		if episode != 1 or map != 1:
-			return _error("resource", "MouseTest 夹具仅允许 MAP01")
+			return _error("resource", "%s 夹具仅允许 MAP01" % resource)
 		var save_dir := _save_directory(resource, jump)
 		DirAccess.make_dir_recursive_absolute(save_dir)
-		var opened := _decode(native.call(_open_method(), core_path, IWAD, MOUSE_TEST, save_dir, skill, 0, map, int(jump)))
+		var opened := _decode(native.call(_open_method(), core_path, IWAD, TEST_MAPS[resource], save_dir, skill, 0, map, int(jump)))
 		if not opened.get("ok", false):
 			return opened
 		return _begin_session(resource, jump, false)
@@ -122,8 +126,8 @@ func step_demo(count: int = 1) -> Dictionary:
 	return {"ok": true, "executed": executed, "next_tic": next_tic, "status": _decorate(state)}
 
 func request_flow_action(action: String, arg0: int = 0, arg1: int = 0, arg2: int = 0) -> Dictionary:
-	if action == "new_game" and resource_id == "mousetest" and (arg1 not in [0, 1] or arg2 != 1):
-		return _error("resource", "MouseTest 新游戏入口仅允许 MAP01")
+	if action == "new_game" and TEST_MAPS.has(resource_id) and (arg1 not in [0, 1] or arg2 != 1):
+		return _error("resource", "%s 新游戏入口仅允许 MAP01" % resource_id)
 	if demo_mode != "live" and action != "pause":
 		return _error("demo_control", "回放只允许暂停或取消，不允许改变游戏状态")
 	return super.request_flow_action(action, arg0, arg1, arg2)

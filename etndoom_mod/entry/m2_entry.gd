@@ -59,7 +59,7 @@ static func parse_arguments(args: PackedStringArray) -> Dictionary:
 			result[field] = value
 	if not result.demo.is_empty() and not seen.has("--m2-mode"):
 		result.mode = "playdemo"
-	if result.resource not in ["fixture", "mousetest", "doom2", "doom", "dss"] or result.mode not in ["live", "playdemo", "timedemo"]:
+	if result.resource not in ["fixture", "mousetest", "lighttest", "doom2", "doom", "dss"] or result.mode not in ["live", "playdemo", "timedemo"]:
 		result.error = "资源或回放模式无效"
 	if (result.mode != "live") != (not result.demo.is_empty()):
 		result.error = "playdemo/timedemo 需要 --m2-demo；live 不接受 demo"

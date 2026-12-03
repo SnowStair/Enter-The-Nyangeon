@@ -1,24 +1,32 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque;
 
+#include "lighting_common.gdshaderinc"
+
 uniform sampler2D albedo_texture : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D brightmap : hint_default_black, filter_nearest_mipmap, repeat_enable;
 uniform vec4 albedo_tint : source_color = vec4(1.0);
 uniform sampler2D view_state : filter_nearest, repeat_disable;
 uniform sampler2D lighting_state : hint_default_black, filter_nearest, repeat_disable;
 uniform float sector_light = 1.0;
 uniform bool is_wall = false;
 uniform bool two_faces = false;
+uniform bool has_lighting_state = false;
+uniform bool has_brightmap = false;
 
 // 墙面静态数据随顶点提交，不占用宿主有限的 per-instance uniform 缓冲。
 // UV2.x 为墙顶世界高度，UV2.y 的 bit 0/1 分别是门保护/高差边线。
 varying vec3 world_position;
 varying vec3 world_normal;
 varying vec2 wall_data;
+varying flat float wall_contrast;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = MODEL_NORMAL_MATRIX * NORMAL;
 	wall_data = UV2;
+	// 南北墙的法线平行 X，东西墙的法线平行 Z。正反面沿同一轴取值。
+	wall_contrast = 8.0 * (NORMAL.x * NORMAL.x - NORMAL.z * NORMAL.z) / 255.0;
 }
 
 void fragment() {
@@ -60,14 +68,18 @@ void fragment() {
 		}
 	}
 	vec3 tint = albedo_tint.rgb;
-	float extra = texelFetch(lighting_state, ivec2(0, 0), 0).r;
-	if (extra != 0.0) {
-		float shade = clamp(sector_light + extra * (16.0 / 255.0), 0.0, 1.0);
-		// 与 source_color 的既有 RGB 乘色一致；无额外照明时直接保留原 tint。
-		if (!OUTPUT_IS_SRGB) {
-			shade = shade <= 0.04045 ? shade / 12.92 : pow((shade + 0.055) / 1.055, 2.4);
+	vec4 light_state = has_lighting_state ? texelFetch(lighting_state, ivec2(0, 0), 0) : vec4(0.0);
+	if (light_state.r != 0.0 || light_state.a > 0.5) {
+		float shade = sector_light + light_state.r * (16.0 / 255.0);
+		if (is_wall && light_state.a > 0.5) {
+			// 极暗处逐渐减小墙向差值，全黑区域不凭墙向产生亮度。
+			shade += wall_contrast * clamp(shade * (255.0 / 32.0), 0.0, 1.0);
 		}
-		tint = vec3(shade);
+		shade = clamp(shade, 0.0, 1.0) * distance_light_factor(world_position.xz, light_state);
+		tint = vec3(light_to_render_space(shade, OUTPUT_IS_SRGB));
 	}
 	ALBEDO = color * tint;
+	if (has_brightmap) {
+		ALBEDO = mix(ALBEDO, texel.rgb, texture(brightmap, UV).r);
+	}
 }

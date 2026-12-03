@@ -33,12 +33,13 @@ ETNDOOM 将 Crispy Doom 单人运行时接入 Enter The Nyangeon。`0.1.0` 为�
 
 ## Resources / 本地游戏资源
 
-自制 `MAP01.wad` 与瞄准验证用 `MouseTest.wad` 随仓库保存。其它 WAD 由使用者自行准备，统一放入以下被 Git 忽略的目录；构建 ZIP 不包含 WAD：
+自制地图放在 `etndoom_mod/wad/`，包括 `MAP01.wad`、瞄准测试用的 `MouseTest.wad` 和照明测试用的 `LightTest.wad`。其它 WAD 由使用者自行准备，统一放入以下被 Git 忽略的目录；构建 ZIP 不包含 WAD：
 
 ```text
 etndoom_mod/wad/
 ├── MAP01.wad
 ├── MouseTest.wad
+├── LightTest.wad
 └── Third Party WAD/
     ├── DOOM2.WAD
     ├── doom.wad
@@ -52,6 +53,7 @@ etndoom_mod/wad/
 | --- | --- | --- |
 | `fixture` | `Third Party WAD/DOOM2.WAD` + `MAP01.wad` | 自制 MAP01；默认资源配置 |
 | `mousetest`（仅 `0.2.x`） | `Third Party WAD/DOOM2.WAD` + `MouseTest.wad` | 鼠标指向专项 MAP01，随仓库保存但不打入 Mod ZIP |
+| `lighttest`（仅 `0.2.x`） | `Third Party WAD/DOOM2.WAD` + `LightTest.wad` | 照明专项 MAP01，涵盖亮度梯度、墙面方向、动态灯光与灯带 |
 | `doom2` | `Third Party WAD/DOOM2.WAD` | 原版 Doom II |
 | `doom` | `Third Party WAD/doom.wad` | The Ultimate Doom |
 | `dss` | `Third Party WAD/doom.wad` + `Third Party WAD/dss/DSS.wad` | Doom + DSS；DSS 替换 E2/E4 地图 |
@@ -88,7 +90,7 @@ DSS 可使用 `--m1-resource=dss --m1-episode=2 --m1-map=1`；自制夹具可使
 
 ## Repository / 入库范围与本地资料
 
-正式 Mod 源码、构建脚本、接口头、固定依赖包及许可证、自制 `MAP01.wad` 与 `MouseTest.wad` 随仓库保存。原生构建目录、解压源码、下载缓存、生成的 Mod 包与 Python 缓存由各级 `.gitignore` 排除。
+正式 Mod 源码、构建脚本、接口头、固定依赖包及许可证、自制地图和测试用 PWAD 属于仓库内容。原生构建目录、解压源码、下载缓存、生成的 Mod 包与 Python 缓存由各级 `.gitignore` 排除。
 
 `ETNDOOM/` 详细知识库、根目录 `AGENTS.md`、第三方 WAD、`etndoom_mod/demo/` 中的 LMP 与 `Demo.xlsx` 测试清单、`release/`、`.migration/` 及 ETNDOOM 本地测试脚本和证据仅本地保留，克隆仓库不会取得。demo 资产不随 Mod 包分发；`0.2.x` 已接入原生 demo 回归，`0.1.0` 入口未提供该功能。已有上游跟踪的 `tests/` 文件继续保留；本地 ETNDOOM 测试不属于公开构建流程的前置条件。
 
@@ -121,9 +123,9 @@ py -3 etndoom_mod/build_m2.py
 & 'C:/Games/Enter The Nyangeon/Enter The Nyangeon.exe' -- --etndoom=m2 --m2-resource=doom --m2-demo='E:/Enter-The-Nyangeon-ETNDoom/etndoom_mod/demo/UltimateDoom/e1m1-029.lmp' --m2-mode=playdemo
 ```
 
-将宿主和 LMP 路径改为实际文件。资源路径仍沿用前文 `m1/session.gd` 中的本地常量。`--m2-resource` 接受 `fixture/doom2/doom/dss`；demo 仅接受纯 `doom/doom2`，不叠加 PWAD。`--m2-mode` 为 `playdemo`（35 Hz 实时）或 `timedemo`（加速探针，每 tic 完整执行）；不指定 demo 时为可操作的 `live`，可用 `--m2-episode`、`--m2-map`、`--m2-skill` 选图，`--m2-jump=on` 开启原生跳跃（默认 off，demo 禁用）。`--m2-probe` 只准备接口，供本地测试脚本调用。
+将宿主和 LMP 路径改为实际文件。资源路径仍沿用前文 `m1/session.gd` 中的本地常量。`--m2-resource` 接受 `fixture/mousetest/lighttest/doom2/doom/dss`；demo 仅接受纯 `doom/doom2`，不叠加 PWAD。`--m2-mode` 为 `playdemo`（35 Hz 实时）或 `timedemo`（加速探针，每 tic 完整执行）；不指定 demo 时为可操作的 `live`，可用 `--m2-episode`、`--m2-map`、`--m2-skill` 选图，`--m2-jump=on` 开启原生跳跃（默认 off，demo 禁用）。`--m2-probe` 只准备接口，供本地测试脚本调用。
 
-`0.2.3` 另提供 `--m2-resource=mousetest`：读取 `wad/MouseTest.wad`，仅允许 MAP01，存档独立保存。此 WAD 为用户提供的瞄准验证地图，不内嵌到 Mod ZIP；本机绝对路径配置位于 `m2/session.gd`。缺少文件时按资源打开失败提示处理。
+使用 `--etndoom=m2 --m2-resource=lighttest` 进入照明测试图，使用 `--m2-resource=mousetest` 进入瞄准测试图。两图均以 Doom II MAP01 启动，各自使用独立存档。自制 PWAD 路径配置在 `m2/session.gd`。
 
 例如试玩 Doom E1M2：
 
@@ -141,11 +143,19 @@ py -3 etndoom_mod/build_m2.py
 
 俯视照明采用 RGB 真彩色乘色，保留 Momoi 自身美术；原生 Crispy framebuffer 继续使用有限色渲染。地面、墙面与普通实体读取同一表现帧的有效 `extralight`，每档增加 16 个 sector lightlevel 并限制在 0–255，遵从原生武器闪光开关；宿主不根据按键生成或计时枪口增亮。整帧 `fullbright` 保持全亮，Momoi 在照明合成后应用最低照度，死亡仍灰化。F8/Tab 切换与探索遮蔽继续生效。此反馈是原生视角亮度的俯视适配，不是带范围和遮挡的局部点光源。
 
-照明包须同时更新内核与 PCK，并完整退出后启动新进程。表现协议 2 将 player 的两个保留槽用于原始/有效照明，旧协议 1 的内核与新 PCK 会在会话创建前拒绝混配；ABI、demo 协议和 manifest 补丁版本分别管理。原生存档仍绑定内核 DLL 哈希，旧内核存档不能直接用于此次重建的内核。
+地面、墙面与普通实体以玩家脚下为距离起点。80 个地图单位内维持基础亮度，到 800 单位平滑降至 75%，更远处维持该值。Tab 俯瞰和 F8 切换也使用玩家位置。东西向墙最多降低 8 个亮度单位，南北向墙最多提高 8 个，斜墙按方向过渡，低于 32 的暗部逐渐减小墙向差。
+
+俯视采用 Crispy Doom 的 Doom / Doom II 内置 brightmap 规则，按最终资源的原始调色板索引识别发光像素。灯带、部分地板及拾取物的指定像素显示原色，周围像素仍服从场景照明。在 `LightTest` 中可对照 `LITEBLU1` 蓝色灯带与旁边的普通墙纹。
+
+安装照明版本时请更新完整 Mod ZIP，退出宿主后从新进程启动。表现协议 2 将 player 的两个保留槽用于原始/有效照明，旧协议 1 的内核与新 PCK 会在会话创建前拒绝混配；ABI、demo 协议和 manifest 补丁版本分别管理。原生存档仍绑定内核 DLL 哈希，第二轮复用首轮已验收的内核 DLL，存档仍按 IWAD、PWAD、跳跃规则和内核身份校验。
 
 首轮 RGB 开火照明已通过原生状态、GPU 色空间、四图探索与三条 demo 回归；E1M1、E1M2、MAP01 通关时间分别为 29、98、39 秒，均与清单一致且无死亡。三图各 10 秒移动开火样本约 59–60 FPS。用户于 2026-12-02 确认本轮人工验收通过；此结论限于首轮照明，不代替第二批照明、长期性能或完整 `0.2.0` 目标验收。
 
-本轮是开发试玩：普通 ceiling 隐藏，天空背景仍待完善；高台地面、大型装饰和受保护门楣仍可能遮挡。sector 灯光为 RGB 近似，不复刻自定义 COLORMAP 色阶；距离衰减、墙向明暗与局部 brightmap 后续推进。MF_SHADOW 仍使用暗色轮廓，未复刻 fuzz；受伤、拾取、防护服、夜视、无敌等俯视全屏滤镜归 `0.3.0`。地图高度按 tic 离散显示，变化边界同步实体位置；Momoi 无专用死亡动画时静止灰化。复杂制图技巧、复用 sidedef 等尚未声明兼容，解析失败会显示具体错误。自动检查不代替人工操作、声音及 `0.2.0` 俯视目标的完整验收。
+第二轮已在 `LightTest` 实图验证 13 个动态光区和灯带遮罩。E1M2 demo 完整回放为 98 秒，DSS E2M2 移动开火 10 秒约 59 FPS。2026-12-03 用户确认两轮基础光照完善通过。
+
+`0.3.0` 将实现火球、爆炸和灯具对周围环境的局部照明、接触阴影与投射阴影、Bloom 泛光，以及模组自定义 brightmap 定义。受伤、拾取、防护服、夜视和无敌的俯视全屏效果也归入该版本。
+
+本轮是开发试玩：普通 ceiling 隐藏，天空背景仍待完善；高台地面、大型装饰和受保护门楣仍可能遮挡。sector 灯光为 RGB 近似，不复刻自定义 COLORMAP 色阶。MF_SHADOW 仍使用暗色轮廓，未复刻 fuzz。地图高度按 tic 离散显示，变化边界同步实体位置；Momoi 无专用死亡动画时静止灰化。复杂制图技巧、复用 sidedef 等尚未声明兼容，解析失败会显示具体错误。自动检查不代替人工操作、声音及 `0.2.0` 俯视目标的完整验收。
 
 可读性版本已通过 Doom E1M2、Doom II MAP01、DSS E2M2/E2M3 的真实窗口同 tic 对照和独立 GPU 检查；切换不改变原生状态。E1M1/MAP01 两条 demo 重跑仍为 29/39 秒，三图各10秒实时样本约60FPS。用户于 2026-11-30 确认本次问题与新增功能均已完成；长期性能与 `0.2.0` 俯视目标的完整验收仍单独跟进。
 

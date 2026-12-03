@@ -161,7 +161,7 @@ func _ready() -> void:
 	if not opened.get("ok", false):
 		_fail(opened)
 		return
-	var result: Dictionary = entities.build(cache, cache.directory, camera)
+	var result: Dictionary = entities.build(cache, cache.directory, camera, world.lighting.texture)
 	if not result.get("ok", false):
 		_fail(result)
 		return
@@ -368,7 +368,10 @@ func _refresh_presentation() -> bool:
 		if not updated.get("ok", false):
 			_fail(updated)
 			return false
-	world.set_lighting_extralight(int(frame.effective_extralight))
+	if frame.world_valid:
+		world.set_lighting_extralight(int(frame.effective_extralight))
+	else:
+		world.lighting.reset()
 	world.visible = frame.world_valid
 	entities.visible = frame.world_valid
 	timings.world_usec = Time.get_ticks_usec() - world_start
@@ -490,6 +493,8 @@ func _update_camera(alpha: float) -> void:
 	var focus: Vector3 = overview_focus if overview else player + Vector3(0, 28, 0)
 	camera.size = overview_size if overview else game_size
 	camera.position = focus + camera.basis.z * camera_distance
+	if world.visible:
+		world.set_lighting_player(player)
 	world.set_readability(readability_enabled, player, camera.basis.z, not overview)
 
 func set_readability_enabled(value: bool) -> void:
@@ -592,7 +597,7 @@ func _build_new_game_dialog() -> void:
 	var map := SpinBox.new()
 	map.prefix = "Map"
 	map.min_value = 1
-	map.max_value = 9 if entry.options.resource in ["doom", "dss"] else (1 if entry.options.resource in ["fixture", "mousetest"] else 32)
+	map.max_value = 9 if entry.options.resource in ["doom", "dss"] else (1 if entry.options.resource in ["fixture", "mousetest", "lighttest"] else 32)
 	map.value = entry.options.map
 	form.add_child(map)
 	new_game_dialog.confirmed.connect(func():

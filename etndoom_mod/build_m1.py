@@ -38,6 +38,7 @@ def build(godot=GODOT, output=None, native_dir=None, build_id=None, stage="m1"):
     if stage == "m2":
         source_files.append(SOURCE / "m1/session.gd")
         source_files.extend(sorted((SOURCE / stage).glob("*.gdshader")))
+        source_files.extend(sorted((SOURCE / stage).glob("*.gdshaderinc")))
         extra_licenses = [SOURCE / "vendor/IsoDoom-COPYING.txt", SOURCE / "vendor/IsoDoom-NOTICE.txt"]
     output = Path(output or SOURCE / f"build/{stage}").resolve()
     native_dir = Path(native_dir or SOURCE / "native/build/bin").resolve()

@@ -4,6 +4,7 @@ extends Node3D
 const MOMOI := preload("momoi_view.gd")
 const COORDINATES := preload("coordinates.gd")
 const LIGHTING := preload("lighting_state.gd")
+const SPRITE_MATERIAL := preload("sprite_lighting_material.gd")
 const ANGLE_MASK := 0xffffffff
 const FF_FRAMEMASK := 0x7fff
 const FF_FULLBRIGHT := 0x8000
@@ -38,6 +39,7 @@ class EntityRecord extends RefCounted:
 var cache: RefCounted
 var catalog: Dictionary = {}
 var camera: Camera3D
+var lighting_texture: Texture2D
 var registry: Dictionary = {}
 var sprite_directory: Dictionary = {}
 var prewarmed: Dictionary = {}
@@ -67,11 +69,12 @@ func _sync_exploration(record: EntityRecord, sector: int) -> void:
 	if record.node.visible != show:
 		record.node.visible = show
 
-func build(resource_cache: RefCounted, resource_catalog: Dictionary, view_camera: Camera3D) -> Dictionary:
+func build(resource_cache: RefCounted, resource_catalog: Dictionary, view_camera: Camera3D, world_lighting: Texture2D = null) -> Dictionary:
 	close()
 	cache = resource_cache
 	catalog = resource_catalog
 	camera = view_camera
+	lighting_texture = world_lighting
 	_view_angle = camera_view_angle(camera)
 	_billboard_yaw = atan2(camera.global_basis.z.x, camera.global_basis.z.z)
 	for sprite in catalog.get("sprites", []):
@@ -123,6 +126,7 @@ func close() -> void:
 	diagnostics.clear()
 	session_epoch = ""
 	camera = null
+	lighting_texture = null
 
 func consume_events(events: Array) -> void:
 	for event in events:
@@ -211,6 +215,8 @@ func apply_frame(frame: Dictionary) -> Dictionary:
 			record.visual_key = ""
 			record.patch_key = -1
 			record.sprite = -1
+			record.last_shade = -1.0
+			record.flags = -1
 			record.slot = -1
 			node_changed = true
 		elif id == player_id and record.node != momoi:
@@ -277,13 +283,7 @@ func _create_sprite(id: int) -> MeshInstance3D:
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	node.rotation.y = _billboard_yaw
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	material.alpha_scissor_threshold = 0.5
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	material.cull_mode = BaseMaterial3D.CULL_BACK
-	node.material_override = material
+	node.material_override = SPRITE_MATERIAL.new(lighting_texture)
 	add_child(node)
 	return node
 
@@ -293,6 +293,14 @@ func _update_sprite(record: EntityRecord, words: PackedInt64Array, offset: int, 
 	var frame_index := raw_frame & FF_FRAMEMASK
 	var flags := words[offset + 18]
 	var changed_frame := sprite != record.sprite or raw_frame != record.raw_frame
+	var material := record.node.material_override as SPRITE_MATERIAL
+	if sprite != record.sprite:
+		# 同一 lump 可以供多个 sprite 复用，其局部发光规则取决于 sprite 身份。
+		record.patch_key = -1
+	if changed_frame:
+		material.set_shader_parameter("fullbright", (raw_frame & FF_FULLBRIGHT) != 0)
+	if (flags & MF_SHADOW) != (record.flags & MF_SHADOW) or record.flags == -1:
+		material.set_shader_parameter("shadow", (flags & MF_SHADOW) != 0)
 	record.sprite = sprite
 	record.raw_frame = raw_frame
 	record.flags = flags & (MF_NOSECTOR | MF_SHADOW)
@@ -324,7 +332,6 @@ func _update_sprite(record: EntityRecord, words: PackedInt64Array, offset: int, 
 	var selected := _select_rotation(record, view_angle, int(record.angle))
 	if not selected.get("ok", false):
 		return selected
-	var material := node.material_override as StandardMaterial3D
 	var shade := 1.0 if (raw_frame & FF_FULLBRIGHT) != 0 else LIGHTING.brightness(light, extralight)
 	if (flags & MF_SHADOW) != 0:
 		# 模拟低可见度轮廓，不声称精确复刻原生屏幕空间 fuzz。
@@ -349,9 +356,9 @@ func _select_rotation(record: EntityRecord, view_angle: int, angle: int) -> Dict
 	var mirrored := bool(rotation.flip)
 	var key := int(rotation.lump) * 2 + int(mirrored)
 	var node: MeshInstance3D = record.node
-	var material := node.material_override as StandardMaterial3D
+	var material := node.material_override as SPRITE_MATERIAL
 	if record.patch_key != key:
-		var patch: Dictionary = cache.patch(int(rotation.lump), 0)
+		var patch: Dictionary = cache.patch(int(rotation.lump), 0, record.sprite)
 		if not patch.get("ok", false):
 			return patch
 		var quad: QuadMesh = _quad_cache.get(key)
@@ -363,8 +370,8 @@ func _select_rotation(record: EntityRecord, view_angle: int, angle: int) -> Dict
 			_quad_cache[key] = quad
 		node.mesh = quad
 		material.albedo_texture = patch.texture
-		material.uv1_scale = Vector3(-1.0 if mirrored else 1.0, 1.0, 1.0)
-		material.uv1_offset = Vector3(1.0 if mirrored else 0.0, 0.0, 0.0)
+		material.brightmap = patch.get("brightmap")
+		material.mirrored = mirrored
 		record.visual_key = "%d:%s" % [rotation.lump, mirrored]
 		record.patch_key = key
 	record.slot = slot
@@ -377,7 +384,7 @@ func _prewarm_sprite(sprite: int) -> Dictionary:
 		if int(frame.rotate) == -1:
 			continue
 		for rotation in frame.rotations:
-			var result: Dictionary = cache.patch(int(rotation.lump), 0)
+			var result: Dictionary = cache.patch(int(rotation.lump), 0, sprite)
 			if not result.get("ok", false):
 				return result
 	prewarmed[sprite] = true

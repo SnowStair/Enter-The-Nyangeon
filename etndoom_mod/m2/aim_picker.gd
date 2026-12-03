@@ -2,6 +2,7 @@ extends RefCounted
 ## 只读显示射线拾取：不创建物理体，也不把拾取结果当成原生命中判定。
 
 const EPSILON := 0.0001
+const SPRITE_MATERIAL := preload("sprite_lighting_material.gd")
 var _world_id := 0
 var _epoch := ""
 var _child_count := -1
@@ -223,10 +224,15 @@ func _entity_hit(record: RefCounted, origin: Vector3, direction: Vector3, limit:
 	var corner := Vector2(quad.center_offset.x, quad.center_offset.y) - quad.size * 0.5
 	var fraction := (Vector2(point.x, point.y) - corner) / quad.size
 	if fraction.x < 0.0 or fraction.x >= 1.0 or fraction.y < 0.0 or fraction.y >= 1.0: return {"ok": false}
-	var material := node.material_override as StandardMaterial3D
-	if material == null: return {"ok": false}
+	var material := node.material_override
 	var uv := Vector2(fraction.x, 1.0 - fraction.y)
-	uv = uv * Vector2(material.uv1_scale.x, material.uv1_scale.y) + Vector2(material.uv1_offset.x, material.uv1_offset.y)
+	if material is SPRITE_MATERIAL:
+		if material.mirrored:
+			uv.x = 1.0 - uv.x
+	elif material is StandardMaterial3D:
+		uv = uv * Vector2(material.uv1_scale.x, material.uv1_scale.y) + Vector2(material.uv1_offset.x, material.uv1_offset.y)
+	else:
+		return {"ok": false}
 	if not _opaque(material.albedo_texture, uv, false): return {"ok": false}
 	return {"ok": true, "world": node.global_transform * point, "kind": "entity", "entity_id": int(record.id), "distance": distance}
 
